@@ -21,6 +21,10 @@ service cloud.firestore {
       return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isStrId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128;
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -49,10 +53,194 @@ service cloud.firestore {
         (configId.size() > 6 && configId[0:6] == 'media_' && isWeddingOwner(configId[6:configId.size()]));
     }
 
-    // ─── 3. SCHEMA VALIDATORS ────────────────────────────────────────────────
+    function isSafeHttpsUrl(url) {
+      return url is string && url.size() > 8 && url.size() <= 2000 && url[0:8] == 'https://';
+    }
+
+    // ─── 3. AUTHORITATIVE CAPACITY & PRICING HELPERS ─────────────────────────
+    function getSafeAppConfig(cfgDoc) {
+      return cfgDoc != null ? cfgDoc.data : {};
+    }
+
+    function safeCfgPrice(cfg, field, defVal) {
+      return (field in cfg && (cfg[field] is int || cfg[field] is float) && cfg[field] >= 0 && cfg[field] <= 1000000)
+        ? math.round(cfg[field])
+        : defVal;
+    }
+
+    function pkgPriceFromCfg(pkgId, cfg) {
+      return pkgId == 'cap_10' ? safeCfgPrice(cfg, 'price10Guests', 80) :
+             pkgId == 'cap_20' ? safeCfgPrice(cfg, 'price20Guests', 150) :
+             pkgId == 'cap_50' ? safeCfgPrice(cfg, 'price50Guests', 300) :
+             pkgId == 'cap_100' ? safeCfgPrice(cfg, 'price100Guests', 500) : -1;
+    }
+
+    function pkgGuests(pkgId) {
+      return pkgId == 'cap_10' ? 10 :
+             pkgId == 'cap_20' ? 20 :
+             pkgId == 'cap_50' ? 50 :
+             pkgId == 'cap_100' ? 100 : -1;
+    }
+
+    function pkgTier(pkgId) {
+      return pkgId == 'cap_10' ? 1 :
+             pkgId == 'cap_20' ? 2 :
+             pkgId == 'cap_50' ? 3 :
+             pkgId == 'cap_100' ? 4 : 0;
+    }
+
+    function getPlanFallbackMaxPax(planId) {
+      return (planId == 'standard' || planId == 'premium' || planId == 'superadmin') ? 100 : 30;
+    }
+
+    function resolveUserPlanKey(uData) {
+      return (('planId' in uData && uData.planId is string ? uData.planId : uData.get('role', 'free')) == 'superadmin' ||
+              ('planId' in uData && uData.planId is string ? uData.planId : uData.get('role', 'free')) == 'premium')
+        ? 'standard'
+        : ('planId' in uData && uData.planId is string && isStrId(uData.planId) ? uData.planId : uData.get('role', 'free'));
+    }
+
+    function getPlanDocMaxPaxFromDoc(planId, pDoc) {
+      return (pDoc != null && ('maxPax' in pDoc.data))
+        ? math.round(pDoc.data.maxPax)
+        : getPlanFallbackMaxPax(planId);
+    }
+
+    function getPlanDocMaxPax(planId) {
+      return isStrId(planId)
+        ? getPlanDocMaxPaxFromDoc(planId, get(/databases/$(database)/documents/plans/$(planId)))
+        : getPlanFallbackMaxPax(planId);
+    }
+
+    function getOwnerBaseMaxPaxFromData(uData) {
+      return ('maxPax' in uData && (uData.maxPax is int || uData.maxPax is float) && uData.maxPax > 0)
+        ? math.round(uData.maxPax)
+        : getPlanFallbackMaxPax(resolveUserPlanKey(uData));
+    }
+
+    function getOwnerBaseMaxPaxFromDoc(uDoc) {
+      return uDoc != null ? getOwnerBaseMaxPaxFromData(uDoc.data) : 30;
+    }
+
+    function getOwnerBaseMaxPax(uid) {
+      return isStrId(uid)
+        ? getOwnerBaseMaxPaxFromDoc(get(/databases/$(database)/documents/users/$(uid)))
+        : 30;
+    }
+
+    function getWeddingBonusGuests(wData) {
+      return ('activeCapacityPackage' in wData &&
+              wData.activeCapacityPackage is map &&
+              'packageId' in wData.activeCapacityPackage &&
+              pkgTier(wData.activeCapacityPackage.packageId) > 0)
+        ? pkgGuests(wData.activeCapacityPackage.packageId)
+        : 0;
+    }
+
+    function getWeddingEffectiveMaxPaxFromDoc(wDoc) {
+      return wDoc != null
+        ? getOwnerBaseMaxPax(wDoc.data.get('ownerId', '')) + getWeddingBonusGuests(wDoc.data)
+        : 30;
+    }
+
+    function getWeddingEffectiveMaxPax(weddingId) {
+      return getWeddingEffectiveMaxPaxFromDoc(get(/databases/$(database)/documents/weddings/$(weddingId)));
+    }
+
+    function padGuestSeq(seq) {
+      return seq < 10
+        ? 'Guest-00' + string(seq)
+        : (seq < 100 ? 'Guest-0' + string(seq) : 'Guest-' + string(seq));
+    }
+
+    function hasActivePackageOnWedding(wData) {
+      return 'activeCapacityPackage' in wData &&
+             wData.activeCapacityPackage is map &&
+             'packageId' in wData.activeCapacityPackage &&
+             pkgTier(wData.activeCapacityPackage.packageId) > 0;
+    }
+
+    function getPrevPaidForActive(wData, cfg) {
+      return ('pricePaid' in wData.activeCapacityPackage &&
+              (wData.activeCapacityPackage.pricePaid is int || wData.activeCapacityPackage.pricePaid is float) &&
+              wData.activeCapacityPackage.pricePaid >= 0 &&
+              wData.activeCapacityPackage.pricePaid < pkgPriceFromCfg(wData.activeCapacityPackage.packageId, cfg))
+        ? math.round(wData.activeCapacityPackage.pricePaid)
+        : pkgPriceFromCfg(wData.activeCapacityPackage.packageId, cfg);
+    }
+
+    function isAuthorizedCapacityOrderPricing(data, wData, cfg) {
+      return data.targetPackageGuests == pkgGuests(data.targetPackageId) &&
+             data.baseMaxPax == getOwnerBaseMaxPax(request.auth.uid) &&
+             data.newMaxPax == data.baseMaxPax + data.targetPackageGuests &&
+             data.currency == 'PHP' &&
+             (
+               hasActivePackageOnWedding(wData)
+                 ? (
+                     pkgTier(data.targetPackageId) > pkgTier(wData.activeCapacityPackage.packageId) &&
+                     data.isUpgrade == true &&
+                     data.previousPackageId == wData.activeCapacityPackage.packageId &&
+                     data.serverCalculatedAmount == pkgPriceFromCfg(data.targetPackageId, cfg) - getPrevPaidForActive(wData, cfg) &&
+                     data.serverCalculatedAmount > 0
+                   )
+                 : (
+                     data.isUpgrade == false &&
+                     data.previousPackageId == null &&
+                     data.serverCalculatedAmount == pkgPriceFromCfg(data.targetPackageId, cfg) &&
+                     data.serverCalculatedAmount >= 0
+                   )
+             );
+    }
+
+    function isAuthorizedOrderWithWeddingDoc(data, orderId, wDoc) {
+      return wDoc != null &&
+             wDoc.data.ownerId == request.auth.uid &&
+             isAuthorizedCapacityOrderPricing(
+               data,
+               wDoc.data,
+               getSafeAppConfig(get(/databases/$(database)/documents/globals/app_config))
+             );
+    }
+
+    function hasPendingLockAfter(lockDoc, orderId) {
+      return lockDoc != null && lockDoc.data.orderId == orderId;
+    }
+
+    function hasPendingGcashRefAfter(refDoc, orderId) {
+      return refDoc != null && refDoc.data.orderId == orderId && refDoc.data.status == 'pending';
+    }
+
+    function isOrderDocPendingForUser(orderDoc, uid) {
+      return orderDoc != null && orderDoc.data.userId == uid && orderDoc.data.status == 'pending';
+    }
+
+    function isOrderDocPendingForWeddingAndUser(orderDoc, weddingId, uid) {
+      return orderDoc != null &&
+             orderDoc.data.userId == uid &&
+             orderDoc.data.weddingId == weddingId &&
+             orderDoc.data.status == 'pending';
+    }
+
+    function isValidOrderRefLink(col, orderId, uid) {
+      return isStrId(uid) && isStrId(orderId) && (
+        (col == 'capacity_orders' &&
+         isOrderDocPendingForUser(getAfter(/databases/$(database)/documents/capacity_orders/$(orderId)), uid)) ||
+        (col == 'payments' &&
+         isOrderDocPendingForUser(getAfter(/databases/$(database)/documents/payments/$(orderId)), uid)) ||
+        (col == 'website_purchases' &&
+         isOrderDocPendingForUser(getAfter(/databases/$(database)/documents/website_purchases/$(orderId)), uid))
+      );
+    }
+
+    // ─── 4. SCHEMA VALIDATORS ────────────────────────────────────────────────
     function isValidRSVP(data) {
       return data.name is string && data.name.size() > 0 && data.name.size() <= 128 &&
-             data.weddingId is string && data.weddingId.size() > 0 && data.weddingId.size() <= 128 &&
+             data.weddingId is string && isValidId(data.weddingId) &&
+             (!('id' in data) || (data.id is string && data.id.size() <= 160)) &&
+             (!('guestId' in data) || (data.guestId is string && data.guestId.size() <= 64)) &&
+             (!('seq' in data) || (data.seq is int && data.seq >= 1 && data.seq <= 100000)) &&
+             (!('ownerId' in data) || (data.ownerId is string && data.ownerId.size() <= 128)) &&
+             (!('normalizedName' in data) || (data.normalizedName is string && data.normalizedName.size() <= 128)) &&
              (!('attendance' in data) || (data.attendance is string && data.attendance.size() <= 32)) &&
              (!('guests' in data) || ((data.guests is int || data.guests is float) && data.guests >= 0 && data.guests <= 50)) &&
              (!('message' in data) || (data.message is string && data.message.size() <= 1000)) &&
@@ -61,6 +249,8 @@ service cloud.firestore {
              (!('placement' in data) || (data.placement is string && data.placement.size() <= 64)) &&
              (!('group' in data) || (data.group is string && data.group.size() <= 128)) &&
              (!('eventStatus' in data) || (data.eventStatus is string && data.eventStatus.size() <= 32)) &&
+             (!('companionOf' in data) || (data.companionOf is string && data.companionOf.size() <= 128)) &&
+             (!('isPlusOne' in data) || (data.isPlusOne is bool)) &&
              (!('isVip' in data) || (data.isVip is bool)) &&
              (!('isCheckIn' in data) || (data.isCheckIn is bool)) &&
              (!('approved' in data) || (data.approved is bool));
@@ -120,9 +310,101 @@ service cloud.firestore {
              (!('itemName' in data) || (data.itemName is string && data.itemName.size() <= 200));
     }
 
-    // ─── 4. SERVER-ONLY SECURITY & FINANCIAL COLLECTIONS ─────────────────────
+    function isValidPendingLock(data) {
+      return data.keys().hasAll(['weddingId', 'userId', 'orderId', 'createdAt']) &&
+             data.keys().hasOnly(['weddingId', 'userId', 'orderId', 'createdAt']) &&
+             isStrId(data.weddingId) &&
+             isStrId(data.userId) &&
+             isStrId(data.orderId) &&
+             data.createdAt is string && data.createdAt.size() <= 64;
+    }
 
-    // Capacity package orders: read by owner or admin; strictly server-written via Admin SDK transactions.
+    function isValidCapacityOrder(data) {
+      return data.keys().hasAll(['orderType', 'userId', 'weddingId', 'status', 'isUpgrade', 'targetPackageId', 'targetPackageGuests', 'serverCalculatedAmount', 'currency', 'baseMaxPax', 'previousMaxPax', 'newMaxPax', 'paymentMethod', 'idempotencyKey', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly([
+               'orderType', 'userId', 'userEmail', 'userName', 'weddingId', 'coupleNames', 'weddingSlug',
+               'status', 'isUpgrade', 'previousPackageId', 'previousPackageGuests', 'previousPricePaid',
+               'targetPackageId', 'targetPackageLabel', 'targetPackageGuests', 'targetPackageFullPrice',
+               'deltaGuests', 'serverCalculatedAmount', 'currency', 'baseMaxPax', 'previousMaxPax', 'newMaxPax',
+               'paymentMethod', 'referenceNo', 'normalizedRef', 'paymentProofUrl', 'notes', 'idempotencyKey',
+               'approvedBy', 'approvedByEmail', 'approvedAt', 'rejectedBy', 'rejectedByEmail', 'rejectedAt',
+               'rejectionReason', 'verificationNote', 'cancelledBy', 'cancelledAt', 'createdAt', 'updatedAt'
+             ]) &&
+             data.orderType == 'guest_capacity' &&
+             isStrId(data.userId) &&
+             isStrId(data.weddingId) &&
+             data.status in ['pending', 'approved', 'rejected', 'cancelled'] &&
+             data.isUpgrade is bool &&
+             pkgTier(data.targetPackageId) > 0 &&
+             data.targetPackageGuests is int &&
+             (data.serverCalculatedAmount is int || data.serverCalculatedAmount is float) &&
+             data.baseMaxPax is int &&
+             data.previousMaxPax is int &&
+             data.newMaxPax is int &&
+             data.paymentMethod in ['gcash', 'messenger'] &&
+             isStrId(data.idempotencyKey) &&
+             data.createdAt is string && data.createdAt.size() <= 64 &&
+             data.updatedAt is string && data.updatedAt.size() <= 64 &&
+             (!('userEmail' in data) || (data.userEmail is string && data.userEmail.size() <= 160)) &&
+             (!('userName' in data) || (data.userName is string && data.userName.size() <= 160)) &&
+             (!('coupleNames' in data) || (data.coupleNames is string && data.coupleNames.size() <= 200)) &&
+             (!('notes' in data) || data.notes == null || (data.notes is string && data.notes.size() <= 500)) &&
+             (!('rejectionReason' in data) || data.rejectionReason == null || (data.rejectionReason is string && data.rejectionReason.size() <= 500)) &&
+             (!('verificationNote' in data) || data.verificationNote == null || (data.verificationNote is string && data.verificationNote.size() <= 500));
+    }
+
+    function isValidCapacityTx(data) {
+      return data.keys().hasAll(['type', 'orderId', 'userId', 'actorUid', 'timestamp']) &&
+             data.type is string && data.type.size() <= 64 &&
+             isStrId(data.orderId) &&
+             isStrId(data.userId) &&
+             isStrId(data.actorUid) &&
+             data.timestamp is string && data.timestamp.size() <= 64 &&
+             (!('weddingId' in data) || data.weddingId == null || isStrId(data.weddingId)) &&
+             (!('note' in data) || data.note == null || (data.note is string && data.note.size() <= 500));
+    }
+
+    function isValidWeddingCounter(data) {
+      return data.keys().hasAll(['weddingId', 'guestCount', 'nextSeq']) &&
+             data.keys().hasOnly(['weddingId', 'guestCount', 'nextSeq', 'version', 'lastDeletedRsvpId', 'updatedAt']) &&
+             isValidId(data.weddingId) &&
+             data.guestCount is int && data.guestCount >= 0 && data.guestCount <= 60000 &&
+             data.nextSeq is int && data.nextSeq >= 1 && data.nextSeq <= 100000;
+    }
+
+    function isValidWeddingSlotPrice(amount) {
+      return amount == safeCfgPrice(getSafeAppConfig(get(/databases/$(database)/documents/globals/app_config)), 'weddingPrice', 750);
+    }
+
+    // ─── 5. FINANCIAL, LOCK & AUDIT COLLECTIONS ──────────────────────────────
+
+    // Atomic per-event pending order lock (guarantees max 1 pending capacity order per wedding)
+    match /capacity_pending_locks/{weddingId} {
+      allow get: if isSignedIn() && isValidId(weddingId) && (isSuperAdmin() || isWeddingOwner(weddingId));
+      allow list: if false;
+      allow create: if isSignedIn() &&
+                    isValidId(weddingId) &&
+                    isValidPendingLock(incoming()) &&
+                    incoming().weddingId == weddingId &&
+                    incoming().userId == request.auth.uid &&
+                    get(/databases/$(database)/documents/weddings/$(weddingId)).data.ownerId == request.auth.uid &&
+                    isOrderDocPendingForWeddingAndUser(
+                      getAfter(/databases/$(database)/documents/capacity_orders/$(incoming().orderId)),
+                      weddingId,
+                      request.auth.uid
+                    );
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(weddingId) && resource != null && (
+        (isSuperAdmin() &&
+         (!exists(/databases/$(database)/documents/capacity_orders/$(resource.data.orderId)) ||
+          getAfter(/databases/$(database)/documents/capacity_orders/$(resource.data.orderId)).data.status in ['approved', 'rejected', 'cancelled'])) ||
+        (resource.data.userId == request.auth.uid &&
+         exists(/databases/$(database)/documents/capacity_orders/$(resource.data.orderId)) &&
+         getAfter(/databases/$(database)/documents/capacity_orders/$(resource.data.orderId)).data.status == 'cancelled')
+      );
+    }
+
+    // Capacity package orders: read by owner or admin; strict server-authoritative pricing & state machine
     match /capacity_orders/{orderId} {
       allow get: if isSignedIn() && isValidId(orderId) && (
         isSuperAdmin() || (resource != null && resource.data.userId == request.auth.uid)
@@ -130,10 +412,71 @@ service cloud.firestore {
       allow list: if isSignedIn() && (
         isSuperAdmin() || resource.data.userId == request.auth.uid
       );
-      allow create, update, delete: if false;
+      allow create: if isSignedIn() &&
+                    isValidId(orderId) &&
+                    isValidCapacityOrder(incoming()) &&
+                    incoming().userId == request.auth.uid &&
+                    incoming().status == 'pending' &&
+                    incoming().approvedBy == null &&
+                    incoming().approvedAt == null &&
+                    incoming().rejectedBy == null &&
+                    incoming().rejectedAt == null &&
+                    !exists(/databases/$(database)/documents/capacity_pending_locks/$(incoming().weddingId)) &&
+                    hasPendingLockAfter(getAfter(/databases/$(database)/documents/capacity_pending_locks/$(incoming().weddingId)), orderId) &&
+                    isAuthorizedOrderWithWeddingDoc(
+                      incoming(),
+                      orderId,
+                      get(/databases/$(database)/documents/weddings/$(incoming().weddingId))
+                    ) &&
+                    (
+                      incoming().paymentMethod == 'messenger' ||
+                      (
+                        incoming().paymentMethod == 'gcash' &&
+                        incoming().referenceNo is string &&
+                        incoming().referenceNo.size() >= 6 &&
+                        incoming().referenceNo.size() <= 64 &&
+                        incoming().normalizedRef is string &&
+                        incoming().normalizedRef.matches('^[A-Z0-9]{6,64}$') &&
+                        isSafeHttpsUrl(incoming().paymentProofUrl) &&
+                        existsAfter(/databases/$(database)/documents/payment_references/$('gcash_' + incoming().normalizedRef))
+                      )
+                    );
+      allow update: if isSignedIn() &&
+                    isValidId(orderId) &&
+                    isValidCapacityOrder(incoming()) &&
+                    resource != null &&
+                    existing().status == 'pending' &&
+                    incoming().userId == existing().userId &&
+                    incoming().weddingId == existing().weddingId &&
+                    incoming().targetPackageId == existing().targetPackageId &&
+                    incoming().serverCalculatedAmount == existing().serverCalculatedAmount &&
+                    !existsAfter(/databases/$(database)/documents/capacity_pending_locks/$(existing().weddingId)) && (
+        (
+          isSuperAdmin() &&
+          incoming().status in ['approved', 'rejected'] &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'approvedBy', 'approvedByEmail', 'approvedAt', 'verificationNote',
+            'previousMaxPax', 'newMaxPax', 'rejectedBy', 'rejectedByEmail', 'rejectedAt',
+            'rejectionReason', 'updatedAt'
+          ]) &&
+          (
+            (incoming().status == 'approved' && incoming().approvedBy == request.auth.uid) ||
+            (incoming().status == 'rejected' && incoming().rejectedBy == request.auth.uid)
+          )
+        ) ||
+        (
+          existing().userId == request.auth.uid &&
+          incoming().status == 'cancelled' &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'cancelledBy', 'cancelledAt', 'updatedAt'
+          ]) &&
+          incoming().cancelledBy == request.auth.uid
+        )
+      );
+      allow delete: if false;
     }
 
-    // Immutable transaction audit ledger: read by owner or admin; strictly server-written.
+    // Immutable transaction audit ledger: owners can log ONLY order creation/cancellation tied to their order; admin can log approvals/rejections
     match /capacity_transactions/{txId} {
       allow get: if isSignedIn() && isValidId(txId) && (
         isSuperAdmin() || (resource != null && resource.data.userId == request.auth.uid)
@@ -141,48 +484,162 @@ service cloud.firestore {
       allow list: if isSignedIn() && (
         isSuperAdmin() || resource.data.userId == request.auth.uid
       );
-      allow create, update, delete: if false;
+      allow create: if isSignedIn() && isValidId(txId) && isValidCapacityTx(incoming()) && (
+        isSuperAdmin() ||
+        (
+          incoming().userId == request.auth.uid &&
+          incoming().actorUid == request.auth.uid &&
+          incoming().actorRole == 'customer' &&
+          incoming().type in ['ORDER_CREATED', 'UPGRADE_ORDER_CREATED', 'ORDER_CANCELLED'] &&
+          existsAfter(/databases/$(database)/documents/capacity_orders/$(incoming().orderId)) &&
+          getAfter(/databases/$(database)/documents/capacity_orders/$(incoming().orderId)).data.userId == request.auth.uid
+        )
+      );
+      allow update, delete: if false;
     }
 
-    // Internal locks, counters, audit logs, and promo ledgers: NO client access ever.
+    // Atomic per-wedding RSVP sequence & capacity counter (paired with rsvps create/delete)
     match /wedding_counters/{weddingId} {
-      allow read, write: if false;
+      allow get: if isValidId(weddingId) && exists(/databases/$(database)/documents/weddings/$(weddingId));
+      allow list: if false;
+      allow create: if isSignedIn() &&
+                    isValidId(weddingId) &&
+                    isValidWeddingCounter(incoming()) &&
+                    incoming().weddingId == weddingId &&
+                    (isSuperAdmin() || isWeddingOwner(weddingId)) &&
+                    incoming().guestCount == 0 &&
+                    incoming().nextSeq == 1;
+      allow update: if isValidId(weddingId) &&
+                    isValidWeddingCounter(incoming()) &&
+                    incoming().weddingId == existing().weddingId && (
+        isSuperAdmin() ||
+        (
+          // Action A: Atomic 1-guest creation lock (prevents exceeding maxPax or multi-write stuffing)
+          incoming().nextSeq == existing().nextSeq + 1 &&
+          incoming().guestCount == existing().guestCount + 1 &&
+          incoming().guestCount <= getWeddingEffectiveMaxPax(weddingId) &&
+          !exists(/databases/$(database)/documents/rsvps/$(padGuestSeq(existing().nextSeq) + '_' + weddingId)) &&
+          existsAfter(/databases/$(database)/documents/rsvps/$(padGuestSeq(existing().nextSeq) + '_' + weddingId))
+        ) ||
+        (
+          // Action B: Owner deletes 1 existing RSVP document inside the same transaction
+          isWeddingOwner(weddingId) &&
+          incoming().nextSeq == existing().nextSeq &&
+          incoming().guestCount == existing().guestCount - 1 &&
+          incoming().guestCount >= 0 &&
+          'lastDeletedRsvpId' in incoming() &&
+          isValidId(incoming().lastDeletedRsvpId) &&
+          exists(/databases/$(database)/documents/rsvps/$(incoming().lastDeletedRsvpId)) &&
+          get(/databases/$(database)/documents/rsvps/$(incoming().lastDeletedRsvpId)).data.weddingId == weddingId &&
+          !existsAfter(/databases/$(database)/documents/rsvps/$(incoming().lastDeletedRsvpId))
+        )
+      );
+      allow delete: if isSuperAdmin() || isWeddingOwner(weddingId);
     }
 
+    // GCash reference uniqueness lock (single-doc get only, no list enumeration)
     match /payment_references/{refId} {
-      allow read, write: if false;
+      allow get: if isSignedIn() && refId.matches('^gcash_[A-Z0-9]{6,64}$');
+      allow list: if false;
+      allow create: if isSignedIn() && refId.matches('^gcash_[A-Z0-9]{6,64}$') && (
+        isSuperAdmin() ||
+        (
+          incoming().keys().hasAll(['normalizedRef', 'status', 'orderId', 'userId']) &&
+          incoming().userId == request.auth.uid &&
+          incoming().status == 'pending' &&
+          refId == 'gcash_' + incoming().normalizedRef &&
+          isValidOrderRefLink(incoming().get('orderCollection', 'capacity_orders'), incoming().orderId, request.auth.uid)
+        )
+      );
+      allow update: if isSignedIn() && refId.matches('^gcash_[A-Z0-9]{6,64}$') && (
+        isSuperAdmin() ||
+        (
+          resource != null &&
+          existing().status == 'pending' &&
+          existing().userId == request.auth.uid &&
+          incoming().status == 'released' &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        ) ||
+        (
+          resource != null &&
+          existing().status == 'released' &&
+          incoming().userId == request.auth.uid &&
+          incoming().status == 'pending' &&
+          isValidOrderRefLink(incoming().get('orderCollection', 'capacity_orders'), incoming().orderId, request.auth.uid)
+        )
+      );
+      allow delete: if false;
     }
 
+    // Per-user idempotency key ledger (scoped strictly to request.auth.uid)
     match /idempotency_keys/{keyId} {
-      allow read, write: if false;
+      allow get: if isSignedIn() && isStrId(keyId) && (
+        isSuperAdmin() ||
+        keyId.matches('^(cap|plan|slot)_order_' + request.auth.uid + '_.*')
+      );
+      allow list: if false;
+      allow create: if isSignedIn() &&
+                    isStrId(keyId) &&
+                    keyId.matches('^(cap|plan|slot)_order_' + request.auth.uid + '_.*') &&
+                    incoming().keys().hasAll(['key', 'userId', 'orderId']) &&
+                    incoming().userId == request.auth.uid &&
+                    isStrId(incoming().orderId);
+      allow update, delete: if false;
     }
 
     match /audit_logs/{logId} {
-      allow read, write: if false;
+      allow get, list: if isSuperAdmin();
+      allow create: if isSuperAdmin() &&
+                    isValidId(logId) &&
+                    incoming().keys().hasAll(['action', 'performedBy']) &&
+                    incoming().performedBy == request.auth.uid;
+      allow update, delete: if false;
     }
 
     match /promo_redemptions/{redemptionId} {
-      allow read, write: if false;
+      allow get: if isSignedIn() && isValidId(redemptionId) && (
+        isSuperAdmin() ||
+        redemptionId.matches('^' + request.auth.uid + '_.*')
+      );
+      allow list: if isSuperAdmin();
+      allow create, update, delete: if false;
     }
 
-    // ─── 5. RSVPs (Atomic server-side creation; restricted updates/deletes) ──
+    // ─── 6. RSVPs (Atomic counter-enforced creation; scoped updates/deletes) ─
     match /rsvps/{rsvpId} {
       allow get: if isValidId(rsvpId);
       allow list: if true;
-      // Direct browser creation is disabled to prevent bypassing guest capacity limits.
-      // All guest, host, and coordinator creations must pass through /api/rsvps/* or /api/host/rsvps/add.
-      allow create: if isSuperAdmin() && isValidId(rsvpId) && isValidRSVP(incoming());
+      allow create: if isValidId(rsvpId) && isValidRSVP(incoming()) && (
+        isSuperAdmin() ||
+        (
+          exists(/databases/$(database)/documents/weddings/$(incoming().weddingId)) &&
+          exists(/databases/$(database)/documents/wedding_counters/$(incoming().weddingId)) &&
+          incoming().seq is int &&
+          incoming().seq == get(/databases/$(database)/documents/wedding_counters/$(incoming().weddingId)).data.nextSeq &&
+          incoming().guestId == padGuestSeq(incoming().seq) &&
+          rsvpId == incoming().guestId + '_' + incoming().weddingId &&
+          getAfter(/databases/$(database)/documents/wedding_counters/$(incoming().weddingId)).data.nextSeq == incoming().seq + 1 &&
+          getAfter(/databases/$(database)/documents/wedding_counters/$(incoming().weddingId)).data.guestCount == get(/databases/$(database)/documents/wedding_counters/$(incoming().weddingId)).data.guestCount + 1 &&
+          getAfter(/databases/$(database)/documents/wedding_counters/$(incoming().weddingId)).data.guestCount <= getWeddingEffectiveMaxPax(incoming().weddingId)
+        )
+      );
       allow update: if isValidId(rsvpId) && isValidRSVP(incoming()) && (
         isSuperAdmin() ||
         (isSignedIn() && resource != null && 'weddingId' in resource.data &&
           isWeddingOwner(resource.data.weddingId) &&
           incoming().weddingId == existing().weddingId) ||
-        // Self-check-in / Coordinator portal updates strictly scoped to seating/check-in state fields
-        // (cannot alter name, weddingId, ownerId, approved, or isPlusOne).
+        // Coordinator / Self-Check-in / Existing guest RSVP attendance update
+        // Strictly cannot alter name, weddingId, ownerId, approved, or isPlusOne.
         (resource != null &&
           'weddingId' in resource.data &&
           incoming().weddingId == existing().weddingId &&
-          incoming().diff(existing()).affectedKeys().hasOnly(['isCheckIn', 'checkInTime', 'eventStatus', 'attendance', 'tableNo', 'placement', 'isVip']) &&
+          incoming().name == existing().name &&
+          incoming().get('approved', true) == existing().get('approved', true) &&
+          incoming().get('isPlusOne', false) == existing().get('isPlusOne', false) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'isCheckIn', 'checkInTime', 'eventStatus', 'attendance', 'tableNo',
+            'placement', 'isVip', 'message', 'dietary', 'normalizedName', 'updatedAt'
+          ]) &&
           (!('checkInTime' in incoming()) || incoming().checkInTime == null || incoming().checkInTime == request.time || incoming().checkInTime is timestamp))
       );
       allow delete: if isSuperAdmin() || (
@@ -191,7 +648,7 @@ service cloud.firestore {
       );
     }
 
-    // ─── 6. LEGACY PURCHASES & PAYMENTS (Server-created, owner/admin read) ───
+    // ─── 7. PLAN & SLOT ORDERS (Owner pending creation + SuperAdmin atomic approval)
     match /website_purchases/{purchaseId} {
       allow get: if isSignedIn() && isValidId(purchaseId) && (
         isSuperAdmin() || (resource != null && resource.data.userId == request.auth.uid)
@@ -199,7 +656,23 @@ service cloud.firestore {
       allow list: if isSignedIn() && (
         isSuperAdmin() || resource.data.userId == request.auth.uid
       );
-      allow create: if false;
+      allow create: if isSignedIn() &&
+                    isValidId(purchaseId) &&
+                    incoming().keys().hasAll(['userId', 'amount', 'paymentMethod', 'status', 'createdAt']) &&
+                    incoming().keys().hasOnly([
+                      'userId', 'userEmail', 'amount', 'paymentMethod', 'referenceNo', 'normalizedRef',
+                      'paymentProofUrl', 'status', 'idempotencyKey', 'createdAt', 'updatedAt'
+                    ]) &&
+                    incoming().userId == request.auth.uid &&
+                    incoming().status == 'pending' &&
+                    incoming().paymentMethod == 'gcash' &&
+                    isValidWeddingSlotPrice(incoming().amount) &&
+                    incoming().referenceNo is string &&
+                    incoming().referenceNo.size() >= 6 &&
+                    incoming().normalizedRef is string &&
+                    incoming().normalizedRef.matches('^[A-Z0-9]{6,64}$') &&
+                    isSafeHttpsUrl(incoming().paymentProofUrl) &&
+                    existsAfter(/databases/$(database)/documents/payment_references/$('gcash_' + incoming().normalizedRef));
       allow update: if isSuperAdmin();
       allow delete: if isSuperAdmin() || (
         isSignedIn() && isValidId(purchaseId) && resource != null &&
@@ -215,7 +688,30 @@ service cloud.firestore {
       allow list: if isSignedIn() && (
         isSuperAdmin() || resource.data.userId == request.auth.uid
       );
-      allow create: if false;
+      allow create: if isSignedIn() &&
+                    isValidId(paymentId) &&
+                    incoming().keys().hasAll(['userId', 'amount', 'plan', 'status', 'paymentMethod', 'createdAt']) &&
+                    incoming().keys().hasOnly([
+                      'userId', 'userEmail', 'userName', 'amount', 'originalAmount', 'tierDiscountPercent',
+                      'promoDiscountPercent', 'plan', 'status', 'paymentMethod', 'referenceNo', 'normalizedRef',
+                      'paymentProofUrl', 'promoCode', 'idempotencyKey', 'createdAt', 'updatedAt'
+                    ]) &&
+                    incoming().userId == request.auth.uid &&
+                    incoming().status == 'pending' &&
+                    incoming().plan == 'standard' &&
+                    (incoming().amount is int || incoming().amount is float) &&
+                    incoming().amount >= 0 &&
+                    incoming().paymentMethod in ['gcash', 'messenger'] && (
+                      incoming().paymentMethod == 'messenger' ||
+                      (
+                        incoming().referenceNo is string &&
+                        incoming().referenceNo.size() >= 6 &&
+                        incoming().normalizedRef is string &&
+                        incoming().normalizedRef.matches('^[A-Z0-9]{6,64}$') &&
+                        isSafeHttpsUrl(incoming().paymentProofUrl) &&
+                        existsAfter(/databases/$(database)/documents/payment_references/$('gcash_' + incoming().normalizedRef))
+                      )
+                    );
       allow update: if isSuperAdmin() || (
         isSignedIn() && isValidId(paymentId) && resource != null &&
         resource.data.userId == request.auth.uid &&
@@ -237,7 +733,7 @@ service cloud.firestore {
       allow create, update, delete: if false;
     }
 
-    // ─── 7. DISCOUNTS, PROMOS, GLOBALS & PLANS ───────────────────────────────
+    // ─── 8. DISCOUNTS, PROMOS, GLOBALS & PLANS ───────────────────────────────
     match /discounts/{discountId} {
       allow read, list: if true;
       allow write: if isSuperAdmin();
@@ -258,7 +754,7 @@ service cloud.firestore {
       allow write: if isSuperAdmin();
     }
 
-    // ─── 8. USERS (Lock down role, planId, maxPax, maxWebsites, status) ───────
+    // ─── 9. USERS (Lock down role, planId, maxPax, maxWebsites, status) ───────
     match /users/{uid} {
       allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isSuperAdmin());
       allow list: if isSuperAdmin();
@@ -277,13 +773,13 @@ service cloud.firestore {
       allow delete: if isSuperAdmin() || (isSignedIn() && isValidId(uid) && request.auth.uid == uid);
     }
 
-    // ─── 9. DEVELOPER SETTINGS ───────────────────────────────────────────────
+    // ─── 10. DEVELOPER SETTINGS ──────────────────────────────────────────────
     match /developer_settings/{uid} {
       allow read, write: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isSuperAdmin());
       allow delete: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isSuperAdmin());
     }
 
-    // ─── 10. WEDDINGS (Lock down capacity package fields to server/admin) ────
+    // ─── 11. WEDDINGS (Lock down capacity package fields to SuperAdmin) ──────
     match /weddings/{weddingId} {
       allow read, list: if true;
       allow create: if isSignedIn() && isValidId(weddingId) &&
@@ -299,12 +795,10 @@ service cloud.firestore {
                        incoming().ownerId == existing().ownerId &&
                        !incoming().diff(existing()).affectedKeys().hasAny(['activeCapacityPackage', 'capacityBonusGuests', 'baseMaxPax', 'maxPax', 'capacityUpdatedAt', 'ownerId']))
                     );
-      allow delete: if isSignedIn() && isValidId(weddingId) && (
-        isSuperAdmin() || isWeddingOwner(weddingId)
-      );
+      allow delete: if isSuperAdmin() || isWeddingOwner(weddingId);
     }
 
-    // ─── 11. SETTINGS ────────────────────────────────────────────────────────
+    // ─── 12. SETTINGS ────────────────────────────────────────────────────────
     match /settings/{configId} {
       allow read, list: if true;
       allow create: if isSignedIn() && isValidId(configId) && isValidSettings(incoming()) && (
@@ -327,7 +821,7 @@ service cloud.firestore {
       );
     }
 
-    // ─── 12. GIFT CLAIMS ─────────────────────────────────────────────────────
+    // ─── 13. GIFT CLAIMS ─────────────────────────────────────────────────────
     match /gift_claims/{claimId} {
       allow get, list: if true;
       allow create: if isValidId(claimId) && isValidGiftClaim(incoming());
@@ -340,7 +834,7 @@ service cloud.firestore {
       );
     }
 
-    // ─── 13. ADMINS (Strictly server-managed; no client writes) ──────────────
+    // ─── 14. ADMINS (Strictly server-managed; no client writes) ──────────────
     match /admins/{adminId} {
       allow get: if isSignedIn() && isValidId(adminId) && (adminId == request.auth.uid || isSuperAdmin());
       allow list: if isSuperAdmin();

@@ -23,6 +23,12 @@ import { onAuthStateChanged, User, signOut, updateProfile, deleteUser } from 'fi
 
 import { ImageUploadInput } from '@/components/ImageUploadInput';
 import { CapacityUpgradeModal } from '@/components/CapacityUpgradeModal';
+import {
+  cancelCapacityOrderHybrid,
+  createPlanOrderHybrid,
+  createWebsiteSlotOrderHybrid,
+  zeroAmountUpgradeHybrid,
+} from '@/lib/capacityClientFallback';
 import { Button } from '@/components/ui/button';
 
 import {
@@ -882,26 +888,14 @@ export function Dashboard() {
 
     setIsSubmittingPurchase(true);
     try {
-      const idToken = await user.getIdToken();
       const idempotencyKey = `slot-${(typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36)).replace(/[^a-zA-Z0-9_\-]/g, '')}`;
-      const res = await fetch('/api/orders/website-slot', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${idToken}`,
-        },
-        body: JSON.stringify({
-          paymentMethod: 'gcash',
-          paymentProofUrl: paymentProofUrl.trim(),
-          referenceNo: paymentReferenceNo.trim(),
-          idempotencyKey,
-        }),
+      await createWebsiteSlotOrderHybrid({
+        paymentMethod: 'gcash',
+        paymentProofUrl: paymentProofUrl.trim(),
+        referenceNo: paymentReferenceNo.trim(),
+        idempotencyKey,
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(data.error || 'Failed to submit request.');
-      }
-      
+
       alert('Your request has been submitted! Our admin will review and approve it shortly.');
       setIsPurchaseWebsiteModalOpen(false);
       setPurchaseStep('options');
@@ -1031,34 +1025,25 @@ export function Dashboard() {
     if (method === 'free_confirm') {
       setIsSubmittingCheckout(true);
       try {
-        const idToken = await user.getIdToken();
-        const res = await fetch('/api/payments/zero-amount', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${idToken}`
-          },
-          body: JSON.stringify({
-            planSelected: checkoutPlan,
-            promoCode: promoCode
-          })
+        const result: any = await zeroAmountUpgradeHybrid({
+          planSelected: checkoutPlan,
+          promoCode,
         });
 
-        const data = await res.json();
-        if (!res.ok) {
-          throw new Error(data.error || 'Failed to complete zero-amount promotional upgrade.');
-        }
-
-        alert(`Congratulations! Your promotional license upgrade to ${checkoutPlan.toUpperCase()} was successful.`);
-        
-        // Dynamic state update for immediate availability of features in UI
-        if (userProfile) {
-          setUserProfile({
-            ...userProfile,
-            role: checkoutPlan,
-            planId: checkoutPlan,
-            maxPax: checkoutPlan === 'standard' ? 100 : (checkoutPlan === 'premium' ? 5000 : 30)
-          });
+        if (result?.pendingReview) {
+          alert(`Your 100% promotional upgrade request to ${checkoutPlan.toUpperCase()} has been submitted for quick admin verification.`);
+        } else {
+          alert(`Congratulations! Your promotional license upgrade to ${checkoutPlan.toUpperCase()} was successful.`);
+          
+          // Dynamic state update for immediate availability of features in UI
+          if (userProfile) {
+            setUserProfile({
+              ...userProfile,
+              role: checkoutPlan,
+              planId: checkoutPlan,
+              maxPax: checkoutPlan === 'standard' ? 100 : (checkoutPlan === 'premium' ? 5000 : 30)
+            });
+          }
         }
 
         setCheckoutPlan(null);
@@ -1097,27 +1082,15 @@ export function Dashboard() {
 
       setIsSubmittingCheckout(true);
       try {
-        const idToken = await user.getIdToken();
         const idempotencyKey = `plan-${(typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36)).replace(/[^a-zA-Z0-9_\-]/g, '')}`;
-        const res = await fetch('/api/orders/plan-upgrade', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${idToken}`,
-          },
-          body: JSON.stringify({
-            planId: 'standard',
-            paymentMethod: 'gcash',
-            referenceNo: checkoutRefNo.trim(),
-            paymentProofUrl: checkoutProofUrl.trim(),
-            promoCode: promoCode?.trim() || undefined,
-            idempotencyKey,
-          }),
+        await createPlanOrderHybrid({
+          planId: 'standard',
+          paymentMethod: 'gcash',
+          referenceNo: checkoutRefNo.trim(),
+          paymentProofUrl: checkoutProofUrl.trim(),
+          promoCode: promoCode?.trim() || undefined,
+          idempotencyKey,
         });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          throw new Error(data.error || 'Failed to submit upgrade payment reference.');
-        }
 
         alert('Your upgrade payment request has been submitted! Our admin will review and approve it shortly.');
         setCheckoutPlan(null);
@@ -1140,13 +1113,7 @@ export function Dashboard() {
     if (!window.confirm("Cancel this order?")) return;
     try {
       if (p.type === 'capacity_package' && user) {
-        const idToken = await user.getIdToken();
-        const res = await fetch(`/api/capacity/orders/${encodeURIComponent(p.id)}/cancel`, {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${idToken}` },
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.error || 'Failed to cancel order.');
+        await cancelCapacityOrderHybrid(p.id);
       } else {
         await deleteDoc(doc(db, p.type === 'plan_upgrade' ? 'payments' : 'website_purchases', p.id));
       }

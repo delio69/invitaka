@@ -18,6 +18,10 @@ import {
 import { onAuthStateChanged, User, signOut } from 'firebase/auth';
 import { handleFirestoreError, OperationType } from '@/lib/firestore-errors';
 import {
+  adminFetchCapacityDataHybrid,
+  adminOrderActionHybrid,
+} from '@/lib/capacityClientFallback';
+import {
   Globe,
   Loader2,
   Trash2,
@@ -298,20 +302,9 @@ export function SuperAdmin() {
     if (!user || !isSuperAdminState) return;
     setCapacityLoading(true);
     try {
-      const token = await user.getIdToken();
-      const headers = { Authorization: `Bearer ${token}` };
-      const [ordersRes, txRes] = await Promise.all([
-        fetch('/api/admin/capacity/orders', { headers }),
-        fetch('/api/admin/capacity/transactions', { headers }),
-      ]);
-      if (ordersRes.ok) {
-        const ordersData = await ordersRes.json();
-        setCapacityOrders(Array.isArray(ordersData.orders) ? ordersData.orders : []);
-      }
-      if (txRes.ok) {
-        const txData = await txRes.json();
-        setCapacityTransactions(Array.isArray(txData.transactions) ? txData.transactions : []);
-      }
+      const { orders, transactions } = await adminFetchCapacityDataHybrid();
+      setCapacityOrders(orders);
+      setCapacityTransactions(transactions);
     } catch (err) {
       console.error('Failed to load capacity orders/ledger:', err);
     } finally {
@@ -839,36 +832,14 @@ export function SuperAdmin() {
 
     setIsProcessingOrderAction(true);
     try {
-      const token = await user.getIdToken();
-      let endpoint = '';
-      if (kind === 'capacity') {
-        endpoint = `/api/admin/capacity/orders/${encodeURIComponent(order.id)}/${mode}`;
-      } else {
-        const coll = order.type === 'payment' ? 'payments' : 'website_purchases';
-        endpoint = `/api/admin/legacy-orders/${coll}/${encodeURIComponent(order.id)}/${mode}`;
-      }
-
-      const payload =
-        mode === 'approve'
-          ? trimmedNote
-            ? { verificationNote: trimmedNote }
-            : {}
-          : { reason: trimmedNote };
-
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(payload),
+      const legacyCollection = order.type === 'payment' ? 'payments' : 'website_purchases';
+      const data: any = await adminOrderActionHybrid({
+        kind,
+        legacyCollection,
+        orderId: order.id,
+        mode,
+        noteOrReason: trimmedNote,
       });
-
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        showToast(data.error || `Failed to ${mode} order.`, 'error');
-        return;
-      }
 
       if (kind === 'capacity') {
         if (mode === 'approve') {

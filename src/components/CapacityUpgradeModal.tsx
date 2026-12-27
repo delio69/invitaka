@@ -4,6 +4,11 @@ import { X, Loader2, ShieldCheck, AlertCircle, Clock, CheckCircle2, ArrowRight, 
 import { auth } from '@/lib/firebase';
 import { ImageUploadInput } from '@/components/ImageUploadInput';
 import { formatPerGuestPrice, type ActiveCapacityPackage, type PricedCapacityPackage } from '@/lib/capacityPackages';
+import {
+  cancelCapacityOrderHybrid,
+  createCapacityOrderHybrid,
+  fetchCapacityStatusHybrid,
+} from '@/lib/capacityClientFallback';
 
 interface CapacityStatusResponse {
   weddingId: string;
@@ -65,22 +70,9 @@ export function CapacityUpgradeModal({
     setLoading(true);
     setError(null);
     try {
-      const idToken = await auth.currentUser.getIdToken();
-      const res = await fetch(`/api/capacity/status/${encodeURIComponent(weddingId)}`, {
-        headers: { Authorization: `Bearer ${idToken}` },
-      });
-      const contentType = res.headers.get('content-type') || '';
-      if (!contentType.includes('application/json')) {
-        throw new Error(
-          'The capacity verification service could not be reached on this host. Please try refreshing or contact support.'
-        );
-      }
-      const data = await res.json().catch(() => null);
-      if (!res.ok) {
-        throw new Error(data?.error || 'Unable to load verified capacity options.');
-      }
+      const data = await fetchCapacityStatusHybrid(weddingId);
       if (!data || !Array.isArray(data.packages)) {
-        throw new Error('Received an incomplete capacity response from the server. Please try again.');
+        throw new Error('Received an incomplete capacity response. Please try again.');
       }
       setStatus(data);
       // Reset selection to first eligible package if current selection is ineligible
@@ -131,8 +123,15 @@ export function CapacityUpgradeModal({
     setError(null);
     setSuccessMsg(null);
     try {
-      const idToken = await auth.currentUser.getIdToken();
-      const payload: Record<string, any> = {
+      const payload: {
+        weddingId: string;
+        packageId: string;
+        paymentMethod: 'gcash' | 'messenger';
+        referenceNo?: string;
+        paymentProofUrl?: string;
+        notes?: string;
+        idempotencyKey: string;
+      } = {
         weddingId: status.weddingId,
         packageId: selectedPackage.id,
         paymentMethod,
@@ -144,24 +143,7 @@ export function CapacityUpgradeModal({
         payload.paymentProofUrl = paymentProofUrl.trim();
       }
 
-      const res = await fetch('/api/capacity/orders', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${idToken}`,
-        },
-        body: JSON.stringify(payload),
-      });
-
-      const contentType = res.headers.get('content-type') || '';
-      if (!contentType.includes('application/json')) {
-        throw new Error('Capacity order service is unreachable right now. Please try again later.');
-      }
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(data.error || 'Could not submit capacity package order.');
-      }
-
+      const data = await createCapacityOrderHybrid(payload);
       const order = data.order;
       setIdempotencyKey(generateIdempotencyKey());
 
@@ -206,19 +188,7 @@ export function CapacityUpgradeModal({
     setError(null);
     setSuccessMsg(null);
     try {
-      const idToken = await auth.currentUser.getIdToken();
-      const res = await fetch(`/api/capacity/orders/${encodeURIComponent(status.pendingOrder.id)}/cancel`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${idToken}` },
-      });
-      const contentType = res.headers.get('content-type') || '';
-      if (!contentType.includes('application/json')) {
-        throw new Error('Unable to reach order cancellation endpoint.');
-      }
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(data.error || 'Failed to cancel pending order.');
-      }
+      await cancelCapacityOrderHybrid(status.pendingOrder.id);
       setSuccessMsg('Pending order cancelled. You can now choose a new package.');
       await loadStatus();
       onOrderChanged?.();

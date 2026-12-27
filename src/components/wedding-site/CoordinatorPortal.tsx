@@ -14,6 +14,7 @@ import {
 import { motion, AnimatePresence } from 'motion/react';
 import QRCode from 'react-qr-code';
 import { resolveSiteTheme, mixHex } from '@/lib/siteTheme';
+import { coordinatorAddGuestHybrid } from '@/lib/capacityClientFallback';
 
 interface RSVP {
   id: string;
@@ -258,31 +259,22 @@ export default function CoordinatorPortal() {
     try {
       const cleanedTable = newGuestTable.trim();
       const isVipGuest = newGuestIsVip || cleanedTable.startsWith('vip_');
-      const res = await fetch('/api/rsvps/coordinator-add', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          weddingId,
-          name: newGuestName.trim(),
-          attendance: newGuestAttendance,
-          tableNo: cleanedTable,
-          isVip: isVipGuest,
-        }),
+      await coordinatorAddGuestHybrid({
+        weddingId,
+        name: newGuestName.trim(),
+        attendance: newGuestAttendance,
+        tableNo: cleanedTable,
+        isVip: isVipGuest,
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        alert(data.error || 'Could not add guest. The event may have reached its guest limit.');
-        return;
-      }
 
       setSuccessToast(`Added ${newGuestName.trim()} to guest registry.`);
       setNewGuestName('');
       setNewGuestTable('');
       setNewGuestIsVip(false);
       setIsAddGuestModalOpen(false);
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to add guest:', err);
-      alert('Failed to add guest. Please try again.');
+      alert(err?.message || 'Could not add guest. The event may have reached its guest limit.');
     } finally {
       setAddingGuest(false);
     }

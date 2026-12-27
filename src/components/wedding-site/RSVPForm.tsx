@@ -6,6 +6,7 @@ import { motion, AnimatePresence } from "motion/react";
 import { Check, X, Church, Calendar, MapPin, Clock, AlertCircle, Loader2, Plus, Trash2 } from "lucide-react";
 import { useSettings } from "@/lib/settings";
 import { resolveSiteTheme, getContrastText, getContrastRatio, mixHex } from "@/lib/siteTheme";
+import { submitGuestRsvpHybrid } from "@/lib/capacityClientFallback";
 
 enum OperationType {
   CREATE = 'create',
@@ -999,27 +1000,22 @@ export function RSVPForm({ rsvpDeadline: propRsvpDeadline }: { rsvpDeadline?: st
 
       const removedCompanionIds = companionsToDelete.map(comp => comp.id);
 
-      const response = await fetch("/api/rsvps/submit", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      try {
+        await submitGuestRsvpHybrid({
           weddingId: resolvedId,
           partyNames: party,
           guests: guestsToSubmit,
           message: message.trim(),
           removedCompanionIds,
-        }),
-      });
-
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        if (result.code === "GUEST_LIMIT_REACHED") {
-          setError(result.error || "Guest limit reached for this wedding.");
+        });
+      } catch (submitErr: any) {
+        if (submitErr?.code === "GUEST_LIMIT_REACHED") {
+          setError(submitErr.message || "Guest limit reached for this wedding.");
           alert("Wedding Guest Limit Reached. The host needs to upgrade their plan or increase guest capacity to accommodate more RSVPs.");
           setLoading(false);
           return;
         }
-        throw new Error(result.error || "Failed to save your RSVP.");
+        throw submitErr;
       }
 
       setOriginalVotes({ ...votes });

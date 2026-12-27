@@ -32,7 +32,16 @@
         "message": { "type": "string" },
         "dietary": { "type": "string" },
         "weddingId": { "type": "string" },
-        "createdAt": { "type": "object" }
+        "ownerId": { "type": "string" },
+        "id": { "type": "string" },
+        "guestId": { "type": "string" },
+        "seq": { "type": "number" },
+        "normalizedName": { "type": "string" },
+        "isPlusOne": { "type": "boolean" },
+        "companionOf": { "type": "string" },
+        "approved": { "type": "boolean" },
+        "createdAt": { "type": "object" },
+        "updatedAt": { "type": "object" }
       },
       "required": ["name", "weddingId"]
     },
@@ -145,24 +154,40 @@
     },
     "WeddingCounter": {
       "title": "Wedding Counter",
-      "description": "Server-only transactional lock and sequential ID counter per wedding event.",
+      "description": "Transactional lock and sequential ID counter per wedding event.",
       "type": "object",
       "properties": {
         "weddingId": { "type": "string" },
         "guestCount": { "type": "number" },
         "nextSeq": { "type": "number" },
-        "version": { "type": "number" }
+        "version": { "type": "number" },
+        "lastDeletedRsvpId": { "type": "string" },
+        "updatedAt": { "type": "object" }
       },
       "required": ["weddingId", "guestCount", "nextSeq"]
     },
+    "CapacityPendingLock": {
+      "title": "Capacity Pending Lock",
+      "description": "Atomic per-wedding lock enforcing at most one pending guest capacity order per event.",
+      "type": "object",
+      "properties": {
+        "weddingId": { "type": "string" },
+        "userId": { "type": "string" },
+        "orderId": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["weddingId", "userId", "orderId", "createdAt"]
+    },
     "PaymentReference": {
       "title": "Payment Reference",
-      "description": "Server-only uniqueness lock preventing GCash reference number reuse/replay.",
+      "description": "Uniqueness lock preventing GCash reference number reuse/replay.",
       "type": "object",
       "properties": {
         "normalizedRef": { "type": "string" },
         "status": { "type": "string", "enum": ["pending", "used", "released"] },
-        "orderId": { "type": "string" }
+        "orderId": { "type": "string" },
+        "orderCollection": { "type": "string", "enum": ["capacity_orders", "payments", "website_purchases"] },
+        "userId": { "type": "string" }
       },
       "required": ["normalizedRef", "status", "orderId"]
     },
@@ -310,7 +335,11 @@
     },
     "/wedding_counters/{weddingId}": {
       "schema": "WeddingCounter",
-      "description": "Server-only transactional lock and sequential guest ID counter."
+      "description": "Atomic transactional guest counter and sequential guest ID lock per wedding."
+    },
+    "/capacity_pending_locks/{weddingId}": {
+      "schema": "CapacityPendingLock",
+      "description": "Atomic lock preventing multiple pending capacity orders per wedding."
     },
     "/payment_references/{refId}": {
       "schema": "PaymentReference",

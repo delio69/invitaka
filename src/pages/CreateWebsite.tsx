@@ -117,6 +117,13 @@ export function CreateWebsite() {
             };
 
         await setDoc(doc(db, 'settings', docRef.id), initialSettings);
+        await setDoc(doc(db, 'wedding_counters', docRef.id), {
+          weddingId: docRef.id,
+          guestCount: 0,
+          nextSeq: 1,
+          version: 1,
+          updatedAt: serverTimestamp(),
+        });
 
         const redirectPath = profile?.role === 'superadmin' ? '/superadmin' : '/dashboard';
         navigate(redirectPath);

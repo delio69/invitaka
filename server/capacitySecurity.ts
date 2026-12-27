@@ -489,13 +489,17 @@ export async function createCapacityOrder(params: {
       throw new HttpError(403, "FORBIDDEN", "You can only purchase guest capacity for your own wedding event.");
     }
 
-    // 3. Enforce single pending capacity order per event
+    // 3. Enforce single pending capacity order per event (via lock doc + query)
+    const pendingLockRef = db.collection("capacity_pending_locks").doc(weddingId);
     const pendingQuery = db
       .collection("capacity_orders")
       .where("weddingId", "==", weddingId)
       .where("status", "==", "pending");
-    const pendingSnap = await tx.get(pendingQuery);
-    if (!pendingSnap.empty) {
+    const [lockSnap, pendingSnap] = await Promise.all([
+      tx.get(pendingLockRef),
+      tx.get(pendingQuery),
+    ]);
+    if (lockSnap.exists || !pendingSnap.empty) {
       throw new HttpError(
         409,
         "PENDING_ORDER_EXISTS",
@@ -630,6 +634,13 @@ export async function createCapacityOrder(params: {
       });
     }
 
+    tx.set(pendingLockRef, {
+      weddingId,
+      userId,
+      orderId: orderRef.id,
+      createdAt: nowIso,
+    });
+
     tx.set(idempotencyRef, {
       key: input.idempotencyKey,
       userId,
@@ -671,13 +682,17 @@ export async function cancelCapacityOrder(params: {
       throw new HttpError(409, "INVALID_ORDER_STATE", `Only pending orders can be cancelled (current status: ${order.status}).`);
     }
 
-    // Read payment reference lock before any transaction write
+    // Read payment reference & pending lock before any transaction write
     let refDoc: admin.firestore.DocumentReference | null = null;
     let refSnap: admin.firestore.DocumentSnapshot | null = null;
     if (order.normalizedRef) {
       refDoc = db.collection("payment_references").doc(`gcash_${order.normalizedRef}`);
       refSnap = await tx.get(refDoc);
     }
+    const pendingLockRef = order.weddingId
+      ? db.collection("capacity_pending_locks").doc(String(order.weddingId))
+      : null;
+    const lockSnap = pendingLockRef ? await tx.get(pendingLockRef) : null;
 
     const nowIso = new Date().toISOString();
     tx.update(orderRef, {
@@ -686,6 +701,10 @@ export async function cancelCapacityOrder(params: {
       cancelledAt: nowIso,
       updatedAt: nowIso,
     });
+
+    if (pendingLockRef && lockSnap && lockSnap.exists && lockSnap.data()?.orderId === orderId) {
+      tx.delete(pendingLockRef);
+    }
 
     if (refDoc && refSnap && refSnap.exists && refSnap.data()?.orderId === orderId && refSnap.data()?.status === "pending") {
       tx.update(refDoc, { status: "released", updatedAt: nowIso });
@@ -762,14 +781,16 @@ export async function approveCapacityOrder(params: {
     }
 
     const weddingRef = db.collection("weddings").doc(String(order.weddingId));
+    const pendingLockRef = db.collection("capacity_pending_locks").doc(String(order.weddingId));
     const ownerRef = db.collection("users").doc(String(order.userId));
     const configRef = db.collection("globals").doc("app_config");
     const paymentRefDoc = order.normalizedRef
       ? db.collection("payment_references").doc(`gcash_${order.normalizedRef}`)
       : null;
 
-    const [weddingSnap, ownerSnap, configSnap, refSnap] = await Promise.all([
+    const [weddingSnap, lockSnap, ownerSnap, configSnap, refSnap] = await Promise.all([
       tx.get(weddingRef),
+      tx.get(pendingLockRef),
       tx.get(ownerRef),
       tx.get(configRef),
       paymentRefDoc ? tx.get(paymentRefDoc) : Promise.resolve(null),
@@ -857,6 +878,10 @@ export async function approveCapacityOrder(params: {
       newMaxPax,
       updatedAt: nowIso,
     });
+
+    if (lockSnap.exists && lockSnap.data()?.orderId === orderId) {
+      tx.delete(pendingLockRef);
+    }
 
     if (paymentRefDoc) {
       tx.set(
@@ -966,13 +991,17 @@ export async function rejectCapacityOrder(params: {
       );
     }
 
-    // Read payment reference lock before any transaction write
+    // Read payment reference & pending lock before any transaction write
     let refDoc: admin.firestore.DocumentReference | null = null;
     let refSnap: admin.firestore.DocumentSnapshot | null = null;
     if (order.normalizedRef) {
       refDoc = db.collection("payment_references").doc(`gcash_${order.normalizedRef}`);
       refSnap = await tx.get(refDoc);
     }
+    const pendingLockRef = order.weddingId
+      ? db.collection("capacity_pending_locks").doc(String(order.weddingId))
+      : null;
+    const lockSnap = pendingLockRef ? await tx.get(pendingLockRef) : null;
 
     const nowIso = new Date().toISOString();
     tx.update(orderRef, {
@@ -983,6 +1012,10 @@ export async function rejectCapacityOrder(params: {
       rejectionReason: reason,
       updatedAt: nowIso,
     });
+
+    if (pendingLockRef && lockSnap && lockSnap.exists && lockSnap.data()?.orderId === orderId) {
+      tx.delete(pendingLockRef);
+    }
 
     if (refDoc && refSnap && refSnap.exists && refSnap.data()?.orderId === orderId && refSnap.data()?.status === "pending") {
       tx.update(refDoc, { status: "released", updatedAt: nowIso });

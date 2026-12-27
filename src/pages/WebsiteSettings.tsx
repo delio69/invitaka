@@ -38,6 +38,12 @@ import { TEMPLATE_1_IMAGES, getTemplate1DefaultPages } from '@/lib/templates/tem
 import { isSuperAdmin, syncUserProfile } from '@/lib/userProfile';
 import { getUserMaxPax, getEventMaxPax, getPlanLimit, PLAN_FEATURES } from '@/lib/limits';
 import { CapacityUpgradeModal } from '@/components/CapacityUpgradeModal';
+import {
+  createPlanOrderHybrid,
+  deleteRsvpWithCounterHybrid,
+  hostAddGuestsHybrid,
+  zeroAmountUpgradeHybrid,
+} from '@/lib/capacityClientFallback';
 import { FloatingMessengerButton } from '@/components/FloatingMessengerButton';
 import { Footer } from '@/components/Footer';
 
@@ -1877,34 +1883,25 @@ export function WebsiteSettings() {
     if (method === 'free_confirm') {
       setIsSubmittingCheckout(true);
       try {
-        const idToken = await user.getIdToken();
-        const res = await fetch('/api/payments/zero-amount', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${idToken}`
-          },
-          body: JSON.stringify({
-            planSelected: checkoutPlan,
-            promoCode: promoCode
-          })
+        const result: any = await zeroAmountUpgradeHybrid({
+          planSelected: checkoutPlan,
+          promoCode,
         });
 
-        const data = await res.json();
-        if (!res.ok) {
-          throw new Error(data.error || 'Failed to complete zero-amount promotional upgrade.');
-        }
+        if (result?.pendingReview) {
+          alert(`Your 100% promotional upgrade request to ${checkoutPlan.toUpperCase()} has been submitted for quick admin verification.`);
+        } else {
+          alert(`Congratulations! Your promotional license upgrade to ${checkoutPlan.toUpperCase()} was successful.`);
 
-        alert(`Congratulations! Your promotional license upgrade to ${checkoutPlan.toUpperCase()} was successful.`);
-        
-        // Update userProfile state locally within WebsiteSettings for immediate visual sync
-        if (userProfile) {
-          setUserProfile({
-            ...userProfile,
-            role: checkoutPlan,
-            planId: checkoutPlan,
-            maxPax: checkoutPlan === 'standard' ? 100 : (checkoutPlan === 'premium' ? 5000 : 30)
-          });
+          // Update userProfile state locally within WebsiteSettings for immediate visual sync
+          if (userProfile) {
+            setUserProfile({
+              ...userProfile,
+              role: checkoutPlan,
+              planId: checkoutPlan,
+              maxPax: checkoutPlan === 'standard' ? 100 : (checkoutPlan === 'premium' ? 5000 : 30)
+            });
+          }
         }
 
         setCheckoutPlan(null);
@@ -1943,27 +1940,15 @@ export function WebsiteSettings() {
 
       setIsSubmittingCheckout(true);
       try {
-        const idToken = await user.getIdToken();
         const idempotencyKey = `plan-${(typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36)).replace(/[^a-zA-Z0-9_\-]/g, '')}`;
-        const res = await fetch('/api/orders/plan-upgrade', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${idToken}`,
-          },
-          body: JSON.stringify({
-            planId: 'standard',
-            paymentMethod: 'gcash',
-            referenceNo: checkoutRefNo.trim(),
-            paymentProofUrl: checkoutProofUrl.trim(),
-            promoCode: promoCode?.trim() || undefined,
-            idempotencyKey,
-          }),
+        await createPlanOrderHybrid({
+          planId: 'standard',
+          paymentMethod: 'gcash',
+          referenceNo: checkoutRefNo.trim(),
+          paymentProofUrl: checkoutProofUrl.trim(),
+          promoCode: promoCode?.trim() || undefined,
+          idempotencyKey,
         });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          throw new Error(data.error || 'Failed to submit upgrade payment reference.');
-        }
 
         alert('Your upgrade payment request has been submitted! Our admin will review and approve it shortly.');
         setCheckoutPlan(null);
@@ -2636,31 +2621,21 @@ const setCustomPages = React.useCallback((updater: (prev: any[]) => any[]) => {
         return;
       }
 
-      const idToken = await user.getIdToken();
-      const apiRes = await fetch('/api/host/rsvps/add', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${idToken}`,
-        },
-        body: JSON.stringify({
+      if (!weddingId) {
+        alert('Wedding ID missing.');
+        setSavingSettings(false);
+        return;
+      }
+
+      try {
+        const apiData = await hostAddGuestsHybrid({
           weddingId,
           guests: guestsToImport.map((item) => ({
             firstName: item.first,
             lastName: item.last,
             companionName: item.companion || undefined,
           })),
-        }),
-      });
-      const apiData = await apiRes.json().catch(() => ({}));
-      if (!apiRes.ok) {
-        if (apiData.code === 'GUEST_LIMIT_REACHED') {
-          setIsPurchaseLimitModalOpen(true);
-          setSavingSettings(false);
-          return;
-        }
-        errorList.push(apiData.error || 'Import rejected by server.');
-      } else {
+        });
         importedCount = apiData.importedCount || 0;
         duplicateCount = apiData.duplicateCount || 0;
         partyCreatedCount = (apiData.created || []).length;
@@ -2673,6 +2648,13 @@ const setCustomPages = React.useCallback((updater: (prev: any[]) => any[]) => {
             currentLines.push(item.companion.trim());
           }
         }
+      } catch (importErr: any) {
+        if (importErr?.code === 'GUEST_LIMIT_REACHED') {
+          setIsPurchaseLimitModalOpen(true);
+          setSavingSettings(false);
+          return;
+        }
+        errorList.push(importErr?.message || 'Import rejected by server.');
       }
 
       const nextSettings = { ...settings, guestList: currentLines.join('\n') };
@@ -2762,8 +2744,13 @@ const setCustomPages = React.useCallback((updater: (prev: any[]) => any[]) => {
       const targetRsvp = rsvps.find(r => r.id === id);
       const nameToDelete = targetRsvp?.name;
 
-      const deletePromises: Promise<any>[] = [];
-      deletePromises.push(deleteDoc(doc(db, 'rsvps', id)));
+      if (weddingId) {
+        await deleteRsvpWithCounterHybrid(id, weddingId);
+      } else {
+        await deleteDoc(doc(db, 'rsvps', id));
+      }
+
+      const postDeletePromises: Promise<any>[] = [];
 
       // Fetch and delete plus-one companion RSVPs from Firestore as well
       if (nameToDelete) {
@@ -2775,7 +2762,11 @@ const setCustomPages = React.useCallback((updater: (prev: any[]) => any[]) => {
             }
             return prev;
           });
-          deletePromises.push(deleteDoc(doc(db, 'rsvps', comp.id)));
+          if (weddingId) {
+            await deleteRsvpWithCounterHybrid(comp.id, weddingId);
+          } else {
+            postDeletePromises.push(deleteDoc(doc(db, 'rsvps', comp.id)));
+          }
         }
 
         // Clean up settings.guestList immediately
@@ -2783,11 +2774,13 @@ const setCustomPages = React.useCallback((updater: (prev: any[]) => any[]) => {
           const updatedGuestList = removeNameFromGuestList(settings.guestList, nameToDelete);
           const nextSettings = { ...settings, guestList: updatedGuestList };
           setSettings(nextSettings);
-          deletePromises.push(setDoc(doc(db, 'settings', `guests_${weddingId}`), { content: updatedGuestList }, { merge: true }));
+          postDeletePromises.push(setDoc(doc(db, 'settings', `guests_${weddingId}`), { content: updatedGuestList }, { merge: true }));
         }
       }
 
-      await Promise.all(deletePromises);
+      if (postDeletePromises.length > 0) {
+        await Promise.all(postDeletePromises);
+      }
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, `rsvps/${id}`);
     } finally {
@@ -2902,11 +2895,13 @@ const setCustomPages = React.useCallback((updater: (prev: any[]) => any[]) => {
         const targetRsvp = rsvps.find(r => r.id === id);
         if (targetRsvp) {
           const nameToDelete = targetRsvp.name;
-          
-          // Delete main guest from Firestore
-          deletePromises.push(deleteDoc(doc(db, 'rsvps', id)));
 
-          // Delete companion documents from Firestore as well
+          if (weddingId) {
+            await deleteRsvpWithCounterHybrid(id, weddingId);
+          } else {
+            deletePromises.push(deleteDoc(doc(db, 'rsvps', id)));
+          }
+
           const companions = rsvps.filter((c) => c.isPlusOne && c.companionOf === nameToDelete);
           for (const comp of companions) {
             setDeletingIds(prev => {
@@ -2915,7 +2910,11 @@ const setCustomPages = React.useCallback((updater: (prev: any[]) => any[]) => {
               }
               return prev;
             });
-            deletePromises.push(deleteDoc(doc(db, 'rsvps', comp.id)));
+            if (weddingId) {
+              await deleteRsvpWithCounterHybrid(comp.id, weddingId);
+            } else {
+              deletePromises.push(deleteDoc(doc(db, 'rsvps', comp.id)));
+            }
           }
 
           if (nameToDelete && currentGuestList) {
@@ -2926,8 +2925,7 @@ const setCustomPages = React.useCallback((updater: (prev: any[]) => any[]) => {
 
       const nextSettings = { ...settings, guestList: currentGuestList };
       setSettings(nextSettings);
-      
-      // Add settings synchronization to the batch delete promise queue
+
       deletePromises.push(setDoc(doc(db, 'settings', `guests_${weddingId}`), { content: currentGuestList }, { merge: true }));
 
       await Promise.all(deletePromises);
@@ -3079,38 +3077,44 @@ const setCustomPages = React.useCallback((updater: (prev: any[]) => any[]) => {
     // Delete companions no longer present
     for (const comp of companionsToDelete) {
       try {
-        await deleteDoc(doc(db, 'rsvps', comp.id));
+        if (weddingId) {
+          await deleteRsvpWithCounterHybrid(comp.id, weddingId);
+        } else {
+          await deleteDoc(doc(db, 'rsvps', comp.id));
+        }
       } catch (err) {
         console.error("Failed to delete companion document:", comp.id, err);
       }
     }
-    
+
     // Create or update companions
-    let nextNum = rsvps.length + 1;
     for (const comp of currentCompanions) {
       if (comp.id && comp.id.startsWith('temp-comp-')) {
-        // Create new companion in Firestore
-        const compGuestId = `Guest-${String(nextNum).padStart(3, '0')}`;
-        const compDocId = `${compGuestId}_${weddingId}`;
-        nextNum++;
-        
-        try {
-          await setDoc(doc(db, 'rsvps', compDocId), {
-            id: compDocId,
-            guestId: compGuestId,
-            name: comp.name,
-            normalizedName: comp.name.toLowerCase().replace(/\s+/g, " "),
-            attendance: comp.attendance || 'N/A',
-            message: '',
-            group: mainGuest.group || '',
-            weddingId,
-            ownerId: user?.uid,
-            createdAt: serverTimestamp(),
-            isPlusOne: true,
-            companionOf: mainGuest.name
-          });
-        } catch (err) {
-          console.error("Failed to create new companion:", comp.name, err);
+        if (weddingId && comp.name?.trim()) {
+          try {
+            const added = await hostAddGuestsHybrid({
+              weddingId,
+              guests: [
+                {
+                  name: comp.name.trim(),
+                  group: mainGuest.group || '',
+                  attendance: comp.attendance || 'N/A',
+                },
+              ],
+            });
+            if (added?.created?.[0]?.id) {
+              await updateDoc(doc(db, 'rsvps', added.created[0].id), {
+                isPlusOne: true,
+                companionOf: mainGuest.name,
+              });
+            }
+          } catch (err: any) {
+            if (err?.code === 'GUEST_LIMIT_REACHED') {
+              setIsPurchaseLimitModalOpen(true);
+            } else {
+              console.error("Failed to create new companion:", comp.name, err);
+            }
+          }
         }
       } else if (comp.id) {
         // Update existing companion name and companionOf/group in case it changed
@@ -3227,15 +3231,11 @@ const setCustomPages = React.useCallback((updater: (prev: any[]) => any[]) => {
 
       const effectiveGroup = newGuestGroup.trim() || (newCompanionName.trim() ? trimmedName : "");
       const cleanTable = newGuestTable.trim();
-      const idToken = await user.getIdToken();
 
-      const res = await fetch('/api/host/rsvps/add', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${idToken}`,
-        },
-        body: JSON.stringify({
+      if (!weddingId) throw new Error('Wedding ID missing.');
+
+      try {
+        await hostAddGuestsHybrid({
           weddingId,
           guests: [
             {
@@ -3248,16 +3248,13 @@ const setCustomPages = React.useCallback((updater: (prev: any[]) => any[]) => {
               attendance: 'N/A',
             },
           ],
-        }),
-      });
-
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        if (data.code === 'GUEST_LIMIT_REACHED') {
+        });
+      } catch (addErr: any) {
+        if (addErr?.code === 'GUEST_LIMIT_REACHED') {
           setIsPurchaseLimitModalOpen(true);
           return;
         }
-        throw new Error(data.error || 'Failed to add guest.');
+        throw addErr;
       }
 
       let currentLines = settings?.guestList 
