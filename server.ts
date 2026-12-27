@@ -9,6 +9,25 @@ import { getFirestore } from "firebase-admin/firestore";
 import { getAuth } from "firebase-admin/auth";
 import helmet from "helmet";
 import { GoogleGenAI } from "@google/genai";
+import {
+  HttpError,
+  approveCapacityOrder,
+  approveLegacyOrder,
+  cancelCapacityOrder,
+  coordinatorAddGuestAtomic,
+  createCapacityOrder,
+  createPlanUpgradeOrder,
+  createRateLimiter,
+  createWebsiteSlotOrder,
+  escapeHtml,
+  getEventCapacityStatus,
+  getPublicEventCapacitySummary,
+  hostAddGuestsAtomic,
+  isSafeHttpsUrl,
+  rejectCapacityOrder,
+  rejectLegacyOrder,
+  submitGuestRsvpAtomic,
+} from "./server/capacitySecurity";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -289,13 +308,8 @@ async function startServer() {
   // Centralized authorization check for destructive/admin-only endpoints.
   //
   // IMPORTANT: this intentionally does NOT trust the "role" field on the
-  // user's own "users/{uid}" document. That field is also written to by the
-  // zero-amount upgrade flow (and potentially by the user themselves via the
-  // client SDK), so it must never be treated as an admin/authorization
-  // signal. Instead, authorization is based on the presence of a document in
-  // the "admins" collection - a collection that should be writable only via
-  // the Admin SDK / server-side code (i.e. Firestore security rules should
-  // deny all client writes to "admins/**").
+  // user's own "users/{uid}" document. Authorization is based solely on the
+  // dedicated "admins" collection (server-managed) or the bootstrap UID.
   async function isSuperAdmin(requesterId: string): Promise<boolean> {
     if (superAdminUids.includes(requesterId)) {
       return true;
@@ -308,25 +322,77 @@ async function startServer() {
     return adminData?.role === "superadmin" || adminData?.role === "owner";
   }
 
-  // Full User Deletion (Hard Delete) - SuperAdmin Only
-  app.post("/api/admin/delete-user", async (req, res) => {
+  function handleRouteError(res: express.Response, err: any, fallbackMessage: string) {
+    if (err instanceof HttpError) {
+      return res.status(err.status).json({
+        error: err.message,
+        code: err.code,
+        ...(err.details ? { details: err.details } : {}),
+      });
+    }
+    console.error(`[API_ERROR] ${fallbackMessage}:`, err?.message || err);
+    return res.status(500).json({ error: fallbackMessage, code: "INTERNAL_ERROR" });
+  }
+
+  async function requireAuth(req: express.Request, res: express.Response, next: express.NextFunction) {
     try {
       const authHeader = req.headers.authorization;
       if (!authHeader || !authHeader.startsWith("Bearer ")) {
-        return res.status(401).json({ error: "Unauthorized: Missing token" });
+        return res.status(401).json({ error: "Unauthorized: Missing or malformed token", code: "UNAUTHORIZED" });
       }
-      const idToken = authHeader.split("Bearer ")[1];
+      const idToken = authHeader.slice("Bearer ".length).trim();
+      if (!idToken) {
+        return res.status(401).json({ error: "Unauthorized: Empty token", code: "UNAUTHORIZED" });
+      }
       const decodedToken = await adminAuth.verifyIdToken(idToken);
-      const requesterId = decodedToken.uid;
+      (req as any).authUser = {
+        uid: decodedToken.uid,
+        email: decodedToken.email || "",
+        emailVerified: decodedToken.email_verified === true,
+        name: decodedToken.name || "",
+      };
+      return next();
+    } catch (err: any) {
+      return res.status(401).json({ error: "Unauthorized: Invalid or expired token", code: "INVALID_TOKEN" });
+    }
+  }
 
-      // 1. Verify requester is SuperAdmin via the dedicated "admins"
-      // collection (or the bootstrap whitelist), never via the user's own
-      // mutable "role" field.
-      const isAuthorized = await isSuperAdmin(requesterId);
-
-      if (!isAuthorized) {
-        return res.status(403).json({ error: "Forbidden: SuperAdmin access required" });
+  async function requireSuperAdmin(req: express.Request, res: express.Response, next: express.NextFunction) {
+    try {
+      const authUser = (req as any).authUser;
+      if (!authUser?.uid) {
+        return res.status(401).json({ error: "Unauthorized", code: "UNAUTHORIZED" });
       }
+      if (!authUser.emailVerified) {
+        return res.status(403).json({ error: "Forbidden: Verified email required for administrator access", code: "EMAIL_NOT_VERIFIED" });
+      }
+      const authorized = await isSuperAdmin(authUser.uid);
+      if (!authorized) {
+        return res.status(403).json({ error: "Forbidden: SuperAdmin access required", code: "FORBIDDEN" });
+      }
+      return next();
+    } catch (err) {
+      return res.status(500).json({ error: "Authorization check failed", code: "INTERNAL_ERROR" });
+    }
+  }
+
+  // Rate limiters for sensitive endpoints
+  const capacityOrderLimiter = createRateLimiter({ windowMs: 10 * 60_000, max: 10, keyPrefix: "cap_order" });
+  const adminActionLimiter = createRateLimiter({ windowMs: 60_000, max: 60, keyPrefix: "admin_act" });
+  const rsvpSubmitLimiter = createRateLimiter({
+    windowMs: 60_000,
+    max: 30,
+    keyPrefix: "rsvp_submit",
+    keyFn: (req) => `${req.ip || "anon"}:${String(req.body?.weddingId || "none").slice(0, 64)}`,
+  });
+  const hostAddGuestLimiter = createRateLimiter({ windowMs: 60_000, max: 60, keyPrefix: "host_add_guest" });
+  const promoLimiter = createRateLimiter({ windowMs: 10 * 60_000, max: 10, keyPrefix: "promo_zero" });
+  const publicCapReadLimiter = createRateLimiter({ windowMs: 60_000, max: 120, keyPrefix: "pub_cap_read", keyFn: (req) => req.ip || "anon" });
+
+  // Full User Deletion (Hard Delete) - SuperAdmin Only
+  app.post("/api/admin/delete-user", requireAuth, requireSuperAdmin, adminActionLimiter, async (req, res) => {
+    try {
+      const requesterId = (req as any).authUser.uid;
 
       const { targetUid } = req.body;
       if (!targetUid || typeof targetUid !== "string") {
@@ -420,18 +486,11 @@ async function startServer() {
   });
 
   // Secure validation for zero-amount upgrades via Admin SDK to bypass security rules for role updates
-  app.post("/api/payments/zero-amount", async (req, res) => {
+  app.post("/api/payments/zero-amount", requireAuth, promoLimiter, async (req, res) => {
     try {
-      const authHeader = req.headers.authorization;
-      if (!authHeader || !authHeader.startsWith("Bearer ")) {
-        return res.status(401).json({ error: "Unauthorized: Missing or malformed token" });
-      }
-      const idToken = authHeader.split("Bearer ")[1];
-
-      // 1. Verify the Firebase Auth ID Token to identify the user securely
-      const decodedToken = await adminAuth.verifyIdToken(idToken);
-      const userId = decodedToken.uid;
-      const userEmail = decodedToken.email || "";
+      const authUser = (req as any).authUser;
+      const userId = authUser.uid;
+      const userEmail = authUser.email || "";
 
       const { planSelected, promoCode } = req.body;
 
@@ -507,9 +566,15 @@ async function startServer() {
         return res.status(400).json({ error: "Invalid promo code." });
       }
 
-      // 4. Calculate final price on backend server
-      const basePrice = planSelected === 'standard' ? 750 : 1299;
-      const finalPrice = Math.max(0, Math.round(basePrice * (1 - promoDiscount / 100)));
+      // 4. Calculate final price strictly on backend server from app_config
+      const appConfigForPrice = appConfigDoc.exists ? appConfigDoc.data() || {} : {};
+      const basePrice = planSelected === 'standard'
+        ? Math.max(0, Math.round(Number(appConfigForPrice?.pricingTiers?.standard?.price ?? 750)))
+        : Math.max(0, Math.round(Number(appConfigForPrice?.pricingTiers?.premium?.price ?? 1299)));
+      const tierDisc = planSelected === 'standard'
+        ? Math.max(0, Math.min(100, Number(appConfigForPrice?.pricingTiers?.standard?.discount ?? 0)))
+        : 0;
+      const finalPrice = Math.max(0, Math.round(basePrice * (1 - tierDisc / 100) * (1 - promoDiscount / 100)));
 
       if (finalPrice !== 0) {
         return res.status(400).json({
@@ -518,7 +583,7 @@ async function startServer() {
       }
 
       // Determine user name
-      let userName = decodedToken.name || "";
+      let userName = authUser.name || "";
       if (!userName) {
         const userDoc = await db.collection("users").doc(userId).get();
         if (userDoc.exists) {
@@ -624,6 +689,235 @@ async function startServer() {
     } catch (err: any) {
       console.error("Error handling zero-amount upgrade:", err);
       return res.status(500).json({ error: "Failed to verify or apply promotional upgrade." });
+    }
+  });
+
+  // ─── Guest Capacity Package & Payment Integrity API ────────────────────────
+
+  // Get server-verified capacity status & upgrade quotes for a specific wedding event
+  app.get("/api/capacity/status/:weddingId", requireAuth, async (req, res) => {
+    try {
+      const authUser = (req as any).authUser;
+      const adminOk = authUser.emailVerified && (await isSuperAdmin(authUser.uid));
+      const status = await getEventCapacityStatus(db, String(req.params.weddingId || ""), authUser.uid, adminOk);
+      return res.json(status);
+    } catch (err) {
+      return handleRouteError(res, err, "Failed to load event capacity status.");
+    }
+  });
+
+  // Create a pending guest capacity package order (server prices, no stacking, upgrade difference only)
+  app.post("/api/capacity/orders", requireAuth, capacityOrderLimiter, async (req, res) => {
+    try {
+      const authUser = (req as any).authUser;
+      const result = await createCapacityOrder({
+        db,
+        rawBody: req.body,
+        userId: authUser.uid,
+        userEmail: authUser.email,
+        userName: authUser.name,
+      });
+      return res.status(result.idempotentReplay ? 200 : 201).json(result);
+    } catch (err) {
+      return handleRouteError(res, err, "Failed to submit capacity package order.");
+    }
+  });
+
+  // Cancel a pending capacity order (owner or superadmin)
+  app.post("/api/capacity/orders/:orderId/cancel", requireAuth, capacityOrderLimiter, async (req, res) => {
+    try {
+      const authUser = (req as any).authUser;
+      const adminOk = authUser.emailVerified && (await isSuperAdmin(authUser.uid));
+      const result = await cancelCapacityOrder({
+        db,
+        orderId: String(req.params.orderId || ""),
+        actorUid: authUser.uid,
+        actorEmail: authUser.email,
+        isAdmin: adminOk,
+      });
+      return res.json(result);
+    } catch (err) {
+      return handleRouteError(res, err, "Failed to cancel capacity order.");
+    }
+  });
+
+  // SuperAdmin: list all capacity orders
+  app.get("/api/admin/capacity/orders", requireAuth, requireSuperAdmin, async (req, res) => {
+    try {
+      const snap = await db.collection("capacity_orders").orderBy("createdAt", "desc").limit(300).get();
+      const orders = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      return res.json({ orders });
+    } catch (err) {
+      return handleRouteError(res, err, "Failed to fetch capacity orders.");
+    }
+  });
+
+  // SuperAdmin: list immutable capacity & order transaction ledger
+  app.get("/api/admin/capacity/transactions", requireAuth, requireSuperAdmin, async (req, res) => {
+    try {
+      const snap = await db.collection("capacity_transactions").orderBy("timestamp", "desc").limit(400).get();
+      const transactions = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      return res.json({ transactions });
+    } catch (err) {
+      return handleRouteError(res, err, "Failed to fetch transaction ledger.");
+    }
+  });
+
+  // SuperAdmin: atomically approve a pending capacity order (idempotent, duplicate-blocked)
+  app.post("/api/admin/capacity/orders/:orderId/approve", requireAuth, requireSuperAdmin, adminActionLimiter, async (req, res) => {
+    try {
+      const authUser = (req as any).authUser;
+      const result = await approveCapacityOrder({
+        db,
+        orderId: String(req.params.orderId || ""),
+        adminUid: authUser.uid,
+        adminEmail: authUser.email,
+        rawBody: req.body,
+      });
+      return res.json(result);
+    } catch (err) {
+      return handleRouteError(res, err, "Failed to approve capacity order.");
+    }
+  });
+
+  // SuperAdmin: atomically reject a pending capacity order
+  app.post("/api/admin/capacity/orders/:orderId/reject", requireAuth, requireSuperAdmin, adminActionLimiter, async (req, res) => {
+    try {
+      const authUser = (req as any).authUser;
+      const result = await rejectCapacityOrder({
+        db,
+        orderId: String(req.params.orderId || ""),
+        adminUid: authUser.uid,
+        adminEmail: authUser.email,
+        rawBody: req.body,
+      });
+      return res.json(result);
+    } catch (err) {
+      return handleRouteError(res, err, "Failed to reject capacity order.");
+    }
+  });
+
+  // ─── Secured Plan Upgrade & Extra Website Slot Endpoints ───────────────────
+
+  app.post("/api/orders/plan-upgrade", requireAuth, capacityOrderLimiter, async (req, res) => {
+    try {
+      const authUser = (req as any).authUser;
+      const result = await createPlanUpgradeOrder({
+        db,
+        rawBody: req.body,
+        userId: authUser.uid,
+        userEmail: authUser.email,
+        userName: authUser.name,
+      });
+      return res.status(result.idempotentReplay ? 200 : 201).json(result);
+    } catch (err) {
+      return handleRouteError(res, err, "Failed to submit plan upgrade order.");
+    }
+  });
+
+  app.post("/api/orders/website-slot", requireAuth, capacityOrderLimiter, async (req, res) => {
+    try {
+      const authUser = (req as any).authUser;
+      const result = await createWebsiteSlotOrder({
+        db,
+        rawBody: req.body,
+        userId: authUser.uid,
+        userEmail: authUser.email,
+      });
+      return res.status(result.idempotentReplay ? 200 : 201).json(result);
+    } catch (err) {
+      return handleRouteError(res, err, "Failed to submit website slot order.");
+    }
+  });
+
+  app.post("/api/admin/legacy-orders/:collection/:orderId/approve", requireAuth, requireSuperAdmin, adminActionLimiter, async (req, res) => {
+    try {
+      const collectionParam = String(req.params.collection || "");
+      if (collectionParam !== "payments" && collectionParam !== "website_purchases") {
+        return res.status(400).json({ error: "Invalid order collection.", code: "INVALID_COLLECTION" });
+      }
+      const authUser = (req as any).authUser;
+      const result = await approveLegacyOrder({
+        db,
+        collectionName: collectionParam,
+        orderId: String(req.params.orderId || ""),
+        adminUid: authUser.uid,
+        adminEmail: authUser.email,
+        rawBody: req.body,
+      });
+      return res.json(result);
+    } catch (err) {
+      return handleRouteError(res, err, "Failed to approve order.");
+    }
+  });
+
+  app.post("/api/admin/legacy-orders/:collection/:orderId/reject", requireAuth, requireSuperAdmin, adminActionLimiter, async (req, res) => {
+    try {
+      const collectionParam = String(req.params.collection || "");
+      if (collectionParam !== "payments" && collectionParam !== "website_purchases") {
+        return res.status(400).json({ error: "Invalid order collection.", code: "INVALID_COLLECTION" });
+      }
+      const authUser = (req as any).authUser;
+      const result = await rejectLegacyOrder({
+        db,
+        collectionName: collectionParam,
+        orderId: String(req.params.orderId || ""),
+        adminUid: authUser.uid,
+        adminEmail: authUser.email,
+        rawBody: req.body,
+      });
+      return res.json(result);
+    } catch (err) {
+      return handleRouteError(res, err, "Failed to reject order.");
+    }
+  });
+
+  // ─── Atomic Guest Registration & RSVP Enforcement Endpoints ────────────────
+
+  // Public non-PII capacity summary for invitation RSVP forms
+  app.get("/api/rsvps/capacity/:weddingId", publicCapReadLimiter, async (req, res) => {
+    try {
+      const summary = await getPublicEventCapacitySummary(db, String(req.params.weddingId || ""));
+      return res.json(summary);
+    } catch (err) {
+      return handleRouteError(res, err, "Failed to check event capacity.");
+    }
+  });
+
+  // Public RSVP submission enforced atomically on the backend
+  app.post("/api/rsvps/submit", rsvpSubmitLimiter, async (req, res) => {
+    try {
+      const result = await submitGuestRsvpAtomic({ db, rawBody: req.body });
+      return res.json(result);
+    } catch (err) {
+      return handleRouteError(res, err, "Failed to submit RSVP.");
+    }
+  });
+
+  // Host manual add / bulk import (authenticated event owner or superadmin)
+  app.post("/api/host/rsvps/add", requireAuth, hostAddGuestLimiter, async (req, res) => {
+    try {
+      const authUser = (req as any).authUser;
+      const adminOk = authUser.emailVerified && (await isSuperAdmin(authUser.uid));
+      const result = await hostAddGuestsAtomic({
+        db,
+        rawBody: req.body,
+        requesterUid: authUser.uid,
+        isAdmin: adminOk,
+      });
+      return res.json(result);
+    } catch (err) {
+      return handleRouteError(res, err, "Failed to add guest(s).");
+    }
+  });
+
+  // Coordinator walk-in guest add enforced atomically against event capacity
+  app.post("/api/rsvps/coordinator-add", rsvpSubmitLimiter, async (req, res) => {
+    try {
+      const result = await coordinatorAddGuestAtomic({ db, rawBody: req.body });
+      return res.json(result);
+    } catch (err) {
+      return handleRouteError(res, err, "Failed to add walk-in guest.");
     }
   });
 
@@ -791,9 +1085,12 @@ Return only the refined rewritten text with no surrounding conversational commen
     if (!coupleNames) {
       coupleNames = "Rodel & Joyce";
     }
-    const docTitle = `${coupleNames} | invitado`;
-    const docDesc = rsvpDescription || homeSubtitle || (weddingDate ? `We are getting married on ${weddingDate}! Please RSVP to let us know if you can join our celebration.` : "Save the Date! Please RSVP to let us know if you can join our special celebration.");
-    const docImage = heroImage || "https://images.unsplash.com/photo-1519741497674-611481863552?w=1200&auto=format&fit=crop&q=80"; // A gorgeous default high-resolution wedding banner
+    const rawDocTitle = `${coupleNames} | invitado`;
+    const rawDocDesc = rsvpDescription || homeSubtitle || (weddingDate ? `We are getting married on ${weddingDate}! Please RSVP to let us know if you can join our celebration.` : "Save the Date! Please RSVP to let us know if you can join our special celebration.");
+    const defaultOgImage = "https://images.unsplash.com/photo-1519741497674-611481863552?w=1200&auto=format&fit=crop&q=80";
+    const safeDocImage = isSafeHttpsUrl(heroImage) ? escapeHtml(heroImage.trim()) : defaultOgImage;
+    const safeDocTitle = escapeHtml(rawDocTitle);
+    const safeDocDesc = escapeHtml(rawDocDesc);
 
     // Load index.html
     let template = "";
@@ -823,24 +1120,24 @@ Return only the refined rewritten text with no surrounding conversational commen
     template = template.replace(/<title>[^<]*<\/title>/gi, "");
 
     const isFeatured = pathParts[0] === 'site' && pathParts[1] === 'featured';
-    const canonicalUrlBase = isFeatured ? `/site/featured/${cleanId}` : `/site/${cleanId}`;
-    const canonicalUrl = `${req.protocol}://${req.get("host")}${canonicalUrlBase}`;
+    const canonicalUrlBase = isFeatured ? `/site/featured/${encodeURIComponent(cleanId)}` : `/site/${encodeURIComponent(cleanId)}`;
+    const safeCanonicalUrl = escapeHtml(`${req.protocol}://${req.get("host")}${canonicalUrlBase}`);
 
     const seoTags = `
-    <title>${docTitle}</title>
-    <meta name="description" content="${docDesc.replace(/"/g, '&quot;')}" />
+    <title>${safeDocTitle}</title>
+    <meta name="description" content="${safeDocDesc}" />
     <!-- Open Graph / Facebook -->
     <meta property="og:type" content="website" />
-    <meta property="og:url" content="${canonicalUrl}" />
-    <meta property="og:title" content="${docTitle.replace(/"/g, '&quot;')}" />
-    <meta property="og:description" content="${docDesc.replace(/"/g, '&quot;')}" />
-    <meta property="og:image" content="${docImage}" />
+    <meta property="og:url" content="${safeCanonicalUrl}" />
+    <meta property="og:title" content="${safeDocTitle}" />
+    <meta property="og:description" content="${safeDocDesc}" />
+    <meta property="og:image" content="${safeDocImage}" />
     <!-- Twitter / X -->
     <meta property="twitter:card" content="summary_large_image" />
-    <meta property="twitter:url" content="${canonicalUrl}" />
-    <meta property="twitter:title" content="${docTitle.replace(/"/g, '&quot;')}" />
-    <meta property="twitter:description" content="${docDesc.replace(/"/g, '&quot;')}" />
-    <meta property="twitter:image" content="${docImage}" />
+    <meta property="twitter:url" content="${safeCanonicalUrl}" />
+    <meta property="twitter:title" content="${safeDocTitle}" />
+    <meta property="twitter:description" content="${safeDocDesc}" />
+    <meta property="twitter:image" content="${safeDocImage}" />
     `;
 
     // Inject after <head>

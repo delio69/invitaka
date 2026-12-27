@@ -85,13 +85,28 @@ export function getPlanLimit(roleOrPlanId: string | undefined, plansList: Plan[]
 export function getUserMaxPax(profile: any, plansList: Plan[] = cachedPlans): number {
   if (!profile) return SYSTEM_LIMITS.DEFAULT_MAX_PAX;
   if (profile.maxPax !== undefined && profile.maxPax !== null) {
-    console.log(`getUserMaxPax: uid=${profile.uid}, returning explicit maxPax=${profile.maxPax}`);
     return profile.maxPax;
   }
   const planId = profile.planId || profile.role || 'free';
   const plan = getPlanLimit(planId, plansList);
-  console.log(`getUserMaxPax: uid=${profile.uid}, planId=${planId}, returning plan.maxPax=${plan.maxPax}`);
   return plan.maxPax ?? SYSTEM_LIMITS.DEFAULT_MAX_PAX;
+}
+
+/**
+ * Resolves effective max guest capacity for a specific wedding event:
+ * Base account/plan limit + single verified active capacity package bonus (never stacked).
+ */
+export function getEventMaxPax(
+  ownerProfile: any,
+  wedding: { maxPax?: number; activeCapacityPackage?: { guests?: number } | null; capacityBonusGuests?: number } | null | undefined,
+  plansList: Plan[] = cachedPlans
+): number {
+  const baseLimit = getUserMaxPax(ownerProfile, plansList);
+  const bonus =
+    wedding?.activeCapacityPackage && typeof wedding.activeCapacityPackage.guests === 'number' && wedding.activeCapacityPackage.guests > 0
+      ? wedding.activeCapacityPackage.guests
+      : 0;
+  return baseLimit + bonus;
 }
 
 /**

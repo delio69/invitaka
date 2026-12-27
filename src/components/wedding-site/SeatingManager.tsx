@@ -1067,17 +1067,17 @@ export function SeatingManager({ rsvps, setRsvps, weddingId, settings }: Seating
         <head>
           <title>${settings?.coupleNames || 'Our Wedding'} - Seating Chart</title>
           <style>
-            body { font-family: system-ui, sans-serif; padding: 40px; color: #1e293b; }
-            h1 { font-family: serif; font-size: 32px; text-align: center; margin-bottom: 5px; }
-            .subtitle { text-align: center; color: #64748b; font-size: 14px; margin-bottom: 40px; }
+            body { font-family: system-ui, sans-serif; padding: 40px; color: #1A1715; background: #FFFEFB; }
+            h1 { font-family: serif; font-size: 32px; text-align: center; margin-bottom: 5px; color: #1A1715; }
+            .subtitle { text-align: center; color: #524C44; font-size: 13px; margin-bottom: 40px; }
             .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 24px; }
-            .table-card { border: 1px solid #e2e8f0; padding: 20px; border-radius: 12px; }
-            .table-card h3 { margin-top: 0; font-size: 18px; border-bottom: 2px solid #0f172a; padding-bottom: 8px; }
+            .table-card { border: 1px solid #D6D0C4; padding: 20px; border-radius: 4px; background: #FFFEFB; }
+            .table-card h3 { margin-top: 0; font-size: 18px; border-bottom: 2px solid #C55221; padding-bottom: 8px; color: #1A1715; }
             .table-card ul { padding-left: 20px; margin-bottom: 0; }
-            .table-card li { margin-bottom: 6px; font-size: 14px; }
-            .table-card span { font-size: 10px; color: #64748b; font-weight: bold; text-transform: uppercase; margin-left: 6px; }
-            .unassigned { border-style: dashed; }
-            .unassigned h3 { border-bottom-color: #cbd5e1; }
+            .table-card li { margin-bottom: 6px; font-size: 14px; color: #1A1715; }
+            .table-card span { font-size: 10px; color: #524C44; font-weight: bold; text-transform: uppercase; margin-left: 6px; }
+            .unassigned { border-style: dashed; background: #F8F6F1; }
+            .unassigned h3 { border-bottom-color: #D6D0C4; }
             @media print {
               body { padding: 0; }
               .grid { grid-template-columns: repeat(2, 1fr); }
@@ -1099,35 +1099,21 @@ export function SeatingManager({ rsvps, setRsvps, weddingId, settings }: Seating
   };
 
   return (
-    <div className="space-y-10">
+    <div className="space-y-8">
       
-      {/* 1. Header with View Switcher & Action Controls */}
-      <div className="pb-6 border-b border-[#D6D0C4]/80">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          {/* View Switcher Subtabs */}
-          <div className="inline-flex p-1 bg-slate-100/90 rounded-sm border border-[#D6D0C4]/80 shadow-2xs">
-            <button
-              onClick={() => setActiveSubTab('map')}
-              className={`inline-flex items-center gap-2 px-4.5 py-2 rounded-sm text-xs font-bold uppercase tracking-wider transition-all cursor-pointer border-none ${
-                activeSubTab === 'map' 
-                  ? 'bg-[#FFFEFB] text-[#1A1715] shadow-xs' 
-                  : 'text-[#524C44] hover:text-[#1A1715] bg-transparent'
-              }`}
-            >
-              <LayoutGrid size={14} className={activeSubTab === 'map' ? 'text-indigo-600' : 'text-slate-400'} />
-              <span>Floor Plan</span>
-            </button>
-            <button
-              onClick={() => setActiveSubTab('logs')}
-              className={`inline-flex items-center gap-2 px-4.5 py-2 rounded-sm text-xs font-bold uppercase tracking-wider transition-all cursor-pointer border-none ${
-                activeSubTab === 'logs' 
-                  ? 'bg-[#FFFEFB] text-[#1A1715] shadow-xs' 
-                  : 'text-[#524C44] hover:text-[#1A1715] bg-transparent'
-              }`}
-            >
-              <Clock size={14} className={activeSubTab === 'logs' ? 'text-indigo-600' : 'text-slate-400'} />
-              <span>Arrival Logs</span>
-            </button>
+      {/* 1. Editorial Header with View Switcher & Action Toolbar */}
+      <div className="pb-6 border-b border-[#D6D0C4] space-y-5">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.2em] text-[#524C44]">
+              <MapPin size={13} className="text-[#C55221]" />
+              <span>Management Portal</span>
+              <span className="text-[#D6D0C4]">/</span>
+              <span className="text-[#1A1715] font-bold">Table Seating</span>
+            </div>
+            <h2 className="font-display-impeccable font-bold text-2xl md:text-3xl text-[#1A1715] leading-tight">
+              Table Seating & Check-In
+            </h2>
           </div>
 
           {/* Action Toolbar */}
@@ -1135,38 +1121,37 @@ export function SeatingManager({ rsvps, setRsvps, weddingId, settings }: Seating
             <button
               onClick={handleDownloadWord}
               disabled={isGeneratingWord}
-              className="inline-flex items-center gap-2 bg-[#FFFEFB] hover:bg-[#F8F6F1] text-slate-800 border border-[#D6D0C4] px-4 py-2.5 rounded-sm text-xs font-bold uppercase tracking-wider transition-all shadow-2xs cursor-pointer disabled:opacity-50"
+              className="inline-flex items-center gap-2 bg-[#FFFEFB] hover:bg-[#EFECE5] text-[#1A1715] border border-[#D6D0C4] hover:border-[#C55221]/60 px-4 py-2.5 rounded-sm font-mono text-[10px] font-bold uppercase tracking-[0.14em] transition-colors cursor-pointer disabled:opacity-50"
             >
-              <FileText size={15} className="text-indigo-600" />
+              <FileText size={14} className="text-[#C55221]" />
               <span>{isGeneratingWord ? 'Generating...' : 'Download Word (.docx)'}</span>
             </button>
 
             <div className="relative">
               <button
                 onClick={() => setIsActionsDropdownOpen(!isActionsDropdownOpen)}
-                className="inline-flex items-center gap-2 bg-slate-900 hover:bg-slate-800 text-white px-5 py-2.5 rounded-sm text-xs font-bold uppercase tracking-wider transition-all shadow-sm hover:shadow-md cursor-pointer border-none"
+                className="inline-flex items-center gap-2 bg-[#C55221] hover:bg-[#9F3E16] text-white px-4 py-2.5 rounded-sm font-mono text-[10px] font-bold uppercase tracking-[0.14em] transition-colors cursor-pointer border border-[#9F3E16]"
               >
-                <Settings size={15} className="text-indigo-400" />
+                <Settings size={14} className="text-white" />
                 <span>Planner Actions</span>
-                <ChevronDown size={14} className={`transition-transform duration-200 ${isActionsDropdownOpen ? 'rotate-180' : ''}`} />
+                <ChevronDown size={13} className={`transition-transform duration-200 ${isActionsDropdownOpen ? 'rotate-180' : ''}`} />
               </button>
 
               {isActionsDropdownOpen && (
                 <>
-                  {/* Backdrop overlay to close when clicking outside */}
                   <div 
                     className="fixed inset-0 z-40 bg-transparent" 
                     onClick={() => setIsActionsDropdownOpen(false)}
                   />
-                  <div className="absolute right-0 mt-2 w-64 rounded-sm bg-[#FFFEFB] border border-[#D6D0C4]/95 shadow-xl py-2.5 z-50 animate-in fade-in slide-in-from-top-3 duration-200">
+                  <div className="absolute right-0 mt-2 w-64 rounded-sm bg-[#FFFEFB] border border-[#D6D0C4] shadow-xl py-2 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
                     <button
                       onClick={() => {
                         setIsSeatingBoardOpen(true);
                         setIsActionsDropdownOpen(false);
                       }}
-                      className="w-full text-left px-4 py-3 text-xs font-bold text-slate-700 hover:text-indigo-600 hover:bg-[#F8F6F1] transition-colors flex items-center gap-3 border-none bg-transparent cursor-pointer"
+                      className="w-full text-left px-4 py-2.5 text-xs font-semibold text-[#1A1715] hover:text-[#C55221] hover:bg-[#F8F6F1] transition-colors flex items-center gap-3 border-none bg-transparent cursor-pointer"
                     >
-                      <QrCode size={15} className="text-indigo-500 shrink-0" />
+                      <QrCode size={15} className="text-[#C55221] shrink-0" />
                       <span>Entrance Seating Board</span>
                     </button>
 
@@ -1175,9 +1160,9 @@ export function SeatingManager({ rsvps, setRsvps, weddingId, settings }: Seating
                         handleDownloadWord();
                         setIsActionsDropdownOpen(false);
                       }}
-                      className="w-full text-left px-4 py-3 text-xs font-bold text-slate-700 hover:text-indigo-600 hover:bg-[#F8F6F1] transition-colors flex items-center gap-3 border-none bg-transparent cursor-pointer"
+                      className="w-full text-left px-4 py-2.5 text-xs font-semibold text-[#1A1715] hover:text-[#C55221] hover:bg-[#F8F6F1] transition-colors flex items-center gap-3 border-none bg-transparent cursor-pointer"
                     >
-                      <FileText size={15} className="text-indigo-500 shrink-0" />
+                      <FileText size={15} className="text-[#C55221] shrink-0" />
                       <span>Download Word (.docx)</span>
                     </button>
 
@@ -1186,22 +1171,22 @@ export function SeatingManager({ rsvps, setRsvps, weddingId, settings }: Seating
                         handlePrintSeating();
                         setIsActionsDropdownOpen(false);
                       }}
-                      className="w-full text-left px-4 py-3 text-xs font-bold text-slate-700 hover:text-[#1A1715] hover:bg-[#F8F6F1] transition-colors flex items-center gap-3 border-none bg-transparent cursor-pointer"
+                      className="w-full text-left px-4 py-2.5 text-xs font-semibold text-[#1A1715] hover:text-[#C55221] hover:bg-[#F8F6F1] transition-colors flex items-center gap-3 border-none bg-transparent cursor-pointer"
                     >
                       <Printer size={15} className="text-[#524C44] shrink-0" />
                       <span>Print Seating Chart</span>
                     </button>
 
-                    <div className="h-px bg-slate-100 my-1.5" />
+                    <div className="h-px bg-[#D6D0C4]/60 my-1.5" />
 
                     <button
                       onClick={() => {
                         setIsShareModalOpen(true);
                         setIsActionsDropdownOpen(false);
                       }}
-                      className="w-full text-left px-4 py-3 text-xs font-bold text-[#1A1715] hover:text-indigo-600 hover:bg-[#F8F6F1] transition-colors flex items-center gap-3 border-none bg-transparent cursor-pointer"
+                      className="w-full text-left px-4 py-2.5 text-xs font-semibold text-[#1A1715] hover:text-[#C55221] hover:bg-[#F8F6F1] transition-colors flex items-center gap-3 border-none bg-transparent cursor-pointer"
                     >
-                      <Share2 size={15} className="text-amber-500 shrink-0" />
+                      <Share2 size={15} className="text-[#C55221] shrink-0" />
                       <span>Share with Coordinator</span>
                     </button>
                   </div>
@@ -1210,64 +1195,90 @@ export function SeatingManager({ rsvps, setRsvps, weddingId, settings }: Seating
             </div>
           </div>
         </div>
+
+        {/* View Switcher Subtabs */}
+        <div className="inline-flex p-1 bg-[#EFECE5] rounded-sm border border-[#D6D0C4]">
+          <button
+            onClick={() => setActiveSubTab('map')}
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-sm font-mono text-[10px] font-bold uppercase tracking-[0.14em] transition-colors cursor-pointer border-none ${
+              activeSubTab === 'map' 
+                ? 'bg-[#FFFEFB] text-[#C55221] shadow-xs' 
+                : 'text-[#524C44] hover:text-[#1A1715] bg-transparent'
+            }`}
+          >
+            <LayoutGrid size={13} className={activeSubTab === 'map' ? 'text-[#C55221]' : 'text-[#524C44]/70'} />
+            <span>Floor Plan</span>
+          </button>
+          <button
+            onClick={() => setActiveSubTab('logs')}
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-sm font-mono text-[10px] font-bold uppercase tracking-[0.14em] transition-colors cursor-pointer border-none ${
+              activeSubTab === 'logs' 
+                ? 'bg-[#FFFEFB] text-[#C55221] shadow-xs' 
+                : 'text-[#524C44] hover:text-[#1A1715] bg-transparent'
+            }`}
+          >
+            <Clock size={13} className={activeSubTab === 'logs' ? 'text-[#C55221]' : 'text-[#524C44]/70'} />
+            <span>Arrival Logs</span>
+          </button>
+        </div>
       </div>
 
       {/* 2. Stats Dashboard */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Confirmed Attendees */}
-        <div className="bg-[#FFFEFB] border border-[#D6D0C4] p-5 rounded-sm flex items-center gap-4 shadow-sm">
-          <div className="bg-blue-50 text-blue-600 p-3.5 rounded-sm">
-            <Users size={20} />
+        <div className="bg-[#F8F6F1] border border-[#D6D0C4] p-5 rounded-sm flex items-center gap-4">
+          <div className="bg-[#FFFEFB] border border-[#D6D0C4] text-[#C55221] p-3 rounded-sm shrink-0">
+            <Users size={18} />
           </div>
-          <div>
-            <p className="text-[10px] uppercase font-extrabold tracking-wider text-slate-400">Attendees</p>
-            <h3 className="text-xl font-bold text-slate-800 mt-0.5">
-              {stats.confirmedYes} <span className="text-xs font-normal text-slate-400">pax confirmed</span>
+          <div className="min-w-0">
+            <p className="font-mono text-[10px] uppercase font-bold tracking-[0.14em] text-[#524C44]">Attendees</p>
+            <h3 className="text-xl font-bold text-[#1A1715] mt-0.5 tabular-nums">
+              {stats.confirmedYes} <span className="font-mono text-[10px] font-normal text-[#524C44] uppercase">pax</span>
             </h3>
           </div>
         </div>
 
         {/* Assigned Seating */}
-        <div className="bg-[#FFFEFB] border border-[#D6D0C4] p-5 rounded-sm flex items-center gap-4 shadow-sm">
-          <div className="bg-indigo-50 text-indigo-600 p-3.5 rounded-sm">
-            <MapPin size={20} />
+        <div className="bg-[#F8F6F1] border border-[#D6D0C4] p-5 rounded-sm flex items-center gap-4">
+          <div className="bg-[#C55221]/10 border border-[#C55221]/25 text-[#C55221] p-3 rounded-sm shrink-0">
+            <MapPin size={18} />
           </div>
-          <div className="flex-1">
-            <p className="text-[10px] uppercase font-extrabold tracking-wider text-slate-400">Seated Guests</p>
-            <h3 className="text-xl font-bold text-slate-800 mt-0.5">
-              {stats.assignedSeating} / {stats.confirmedYes}
+          <div className="flex-1 min-w-0">
+            <p className="font-mono text-[10px] uppercase font-bold tracking-[0.14em] text-[#524C44]">Seated Guests</p>
+            <h3 className="text-xl font-bold text-[#1A1715] mt-0.5 tabular-nums">
+              {stats.assignedSeating} <span className="text-xs font-normal text-[#524C44]">/ {stats.confirmedYes}</span>
             </h3>
-            <div className="w-full bg-slate-100 h-1.5 rounded-full mt-2 overflow-hidden">
-              <div className="bg-indigo-600 h-full rounded-full transition-all duration-500" style={{ width: `${stats.seatingPercentage}%` }} />
+            <div className="w-full bg-[#EFECE5] h-1.5 rounded-sm mt-2 overflow-hidden border border-[#D6D0C4]/50">
+              <div className="bg-[#C55221] h-full rounded-sm transition-all duration-500" style={{ width: `${stats.seatingPercentage}%` }} />
             </div>
           </div>
         </div>
 
         {/* Checked In */}
-        <div className="bg-[#FFFEFB] border border-[#D6D0C4] p-5 rounded-sm flex items-center gap-4 shadow-sm">
-          <div className="bg-emerald-50 text-emerald-600 p-3.5 rounded-sm">
-            <UserCheck size={20} />
+        <div className="bg-[#F8F6F1] border border-[#D6D0C4] p-5 rounded-sm flex items-center gap-4">
+          <div className="bg-emerald-50 border border-emerald-200 text-emerald-700 p-3 rounded-sm shrink-0">
+            <UserCheck size={18} />
           </div>
-          <div className="flex-1">
-            <p className="text-[10px] uppercase font-extrabold tracking-wider text-slate-400">Present At Venue</p>
-            <h3 className="text-xl font-bold text-slate-800 mt-0.5">
-              {stats.checkedIn} / {stats.confirmedYes}
+          <div className="flex-1 min-w-0">
+            <p className="font-mono text-[10px] uppercase font-bold tracking-[0.14em] text-[#524C44]">Present At Venue</p>
+            <h3 className="text-xl font-bold text-[#1A1715] mt-0.5 tabular-nums">
+              {stats.checkedIn} <span className="text-xs font-normal text-[#524C44]">/ {stats.confirmedYes}</span>
             </h3>
-            <div className="w-full bg-slate-100 h-1.5 rounded-full mt-2 overflow-hidden">
-              <div className="bg-emerald-600 h-full rounded-full transition-all duration-500" style={{ width: `${stats.checkInPercentage}%` }} />
+            <div className="w-full bg-[#EFECE5] h-1.5 rounded-sm mt-2 overflow-hidden border border-[#D6D0C4]/50">
+              <div className="bg-emerald-600 h-full rounded-sm transition-all duration-500" style={{ width: `${stats.checkInPercentage}%` }} />
             </div>
           </div>
         </div>
 
         {/* Total Tables */}
-        <div className="bg-[#FFFEFB] border border-[#D6D0C4] p-5 rounded-sm flex items-center gap-4 shadow-sm">
-          <div className="bg-amber-50 text-amber-600 p-3.5 rounded-sm">
-            <QrCode size={20} />
+        <div className="bg-[#F8F6F1] border border-[#D6D0C4] p-5 rounded-sm flex items-center gap-4">
+          <div className="bg-[#FFFEFB] border border-[#D6D0C4] text-[#C55221] p-3 rounded-sm shrink-0">
+            <QrCode size={18} />
           </div>
-          <div>
-            <p className="text-[10px] uppercase font-extrabold tracking-wider text-slate-400">Venue Tables</p>
-            <h3 className="text-xl font-bold text-slate-800 mt-0.5">
-              {tables.length} <span className="text-xs font-normal text-slate-400">total tables</span>
+          <div className="min-w-0">
+            <p className="font-mono text-[10px] uppercase font-bold tracking-[0.14em] text-[#524C44]">Venue Tables</p>
+            <h3 className="text-xl font-bold text-[#1A1715] mt-0.5 tabular-nums">
+              {tables.length} <span className="font-mono text-[10px] font-normal text-[#524C44] uppercase">tables</span>
             </h3>
           </div>
         </div>
@@ -1279,25 +1290,35 @@ export function SeatingManager({ rsvps, setRsvps, weddingId, settings }: Seating
           {activeSubTab === 'map' ? (
             /* 🗺️ VISUAL FLOOR PLAN VIEW */
             <div className="space-y-6">
-              <div className="bg-slate-50/50 border border-[#D6D0C4] rounded-sm p-6">
-                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">
-                  <div>
+              <div className="bg-[#F8F6F1] border border-[#D6D0C4] rounded-sm p-6">
+                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 pb-5 border-b border-[#D6D0C4]/70">
+                  <div className="space-y-1">
                     <h3 className="font-serif text-lg text-[#1A1715] font-bold">Interactive Room Floor Map</h3>
-                    <p className="text-xs text-[#524C44]">
-                      Visual circles represent physical tables. Dots around each circle show seating slots (Green = Present, Indigo = Seated, Gray = Empty). Hover seats to reveal guest names, or click to edit.
+                    <p className="text-xs text-[#524C44] leading-relaxed">
+                      Circles represent physical tables. Seat dots show live status:
                     </p>
+                    <div className="flex flex-wrap items-center gap-4 pt-1 font-mono text-[10px] uppercase tracking-wider text-[#524C44]">
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="w-2.5 h-2.5 rounded-full bg-emerald-600 inline-block" /> Present
+                      </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="w-2.5 h-2.5 rounded-full bg-[#C55221] inline-block" /> Seated
+                      </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="w-2.5 h-2.5 rounded-full bg-[#EFECE5] border border-[#D6D0C4] inline-block" /> Empty
+                      </span>
+                    </div>
                   </div>
                   
                   <div className="flex items-center gap-2.5 shrink-0">
-                    {/* Quick stats badge */}
-                    <span className="shrink-0 bg-slate-100 border border-[#D6D0C4] text-slate-700 text-[10px] font-bold uppercase tracking-wider px-3 py-1.5 rounded-full">
-                      {stats.unassignedSeating} Unassigned Guests
+                    <span className="shrink-0 bg-[#FFFEFB] border border-[#D6D0C4] text-[#1A1715] font-mono text-[10px] font-bold uppercase tracking-wider px-3 py-1.5 rounded-sm tabular-nums">
+                      {stats.unassignedSeating} Unassigned
                     </span>
                   </div>
                 </div>
 
                 {/* Grid of Tables */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
                   {tables.map(([tableName, guests]) => {
                     const config = mergedTableConfigs[tableName] || { capacity: 8, isVip: false };
                     const isVip = !!config.isVip;
@@ -1308,15 +1329,15 @@ export function SeatingManager({ rsvps, setRsvps, weddingId, settings }: Seating
                       <div 
                         key={tableName}
                         onClick={() => setActiveTableDetail(tableName)}
-                        className={`group relative rounded-sm p-4 flex flex-col items-center justify-center bg-[#FFFEFB] border cursor-pointer transition-all duration-300 hover:scale-[1.02] hover:shadow-md ${
+                        className={`group relative rounded-sm p-5 flex flex-col items-center justify-center bg-[#FFFEFB] border cursor-pointer transition-all duration-200 hover:shadow-md ${
                           isVip 
-                            ? 'border-amber-300 bg-gradient-to-b from-amber-50/10 to-amber-50/40 shadow-sm shadow-amber-100/50' 
-                            : 'border-[#D6D0C4] hover:border-slate-400'
+                            ? 'border-amber-300 bg-gradient-to-b from-[#FFFEFB] to-amber-50/40' 
+                            : 'border-[#D6D0C4] hover:border-[#C55221]/60'
                         }`}
                       >
                         {/* VIP Crown Label */}
                         {isVip && (
-                          <span className="absolute top-3 right-3 text-amber-500 text-xs flex items-center gap-0.5 font-bold uppercase tracking-widest bg-amber-100/60 px-2 py-0.5 rounded-md">
+                          <span className="absolute top-3 right-3 text-amber-700 font-mono text-[9px] flex items-center gap-1 font-bold uppercase tracking-wider bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-sm">
                             <Crown size={10} /> VIP
                           </span>
                         )}
@@ -1324,32 +1345,32 @@ export function SeatingManager({ rsvps, setRsvps, weddingId, settings }: Seating
                         {/* Visual Table Circle with Symmetrical Seats */}
                         <div className="relative w-40 h-40 flex items-center justify-center my-2">
                           
-                          {/* Inner Table Card */}
-                          <div className={`w-20 h-20 rounded-full flex flex-col items-center justify-center text-center shadow-sm border z-10 transition group-hover:scale-105 ${
+                          {/* Inner Table Circle */}
+                          <div className={`w-20 h-20 rounded-full flex flex-col items-center justify-center text-center border z-10 transition group-hover:scale-105 ${
                             isVip 
-                              ? 'bg-amber-100 border-amber-300 text-amber-800' 
-                              : 'bg-[#F8F6F1] border-[#D6D0C4] text-slate-800'
+                              ? 'bg-amber-50 border-amber-300 text-amber-900' 
+                              : 'bg-[#F8F6F1] border-[#D6D0C4] text-[#1A1715]'
                           }`}>
-                            <span className="text-[9px] uppercase tracking-wider text-[#524C44] font-bold leading-none">
+                            <span className="font-mono text-[8px] uppercase tracking-wider text-[#524C44] font-bold leading-none">
                               {isVip ? 'VIP Table' : 'Table'}
                             </span>
-                            <span className="font-sans font-black text-xl tracking-tight my-0.5 leading-none">
+                            <span className="font-display-impeccable font-bold text-xl tracking-tight my-0.5 leading-none tabular-nums">
                               {tableName.startsWith('vip_') ? tableName.substring(4) : (tableName.startsWith('reg_') ? tableName.substring(4) : tableName)}
                             </span>
-                            <span className="text-[9px] font-medium text-slate-400 leading-none">
-                              {guests.length}/{capacity} Seats
+                            <span className="font-mono text-[9px] font-medium text-[#524C44] leading-none tabular-nums">
+                              {guests.length}/{capacity}
                             </span>
                           </div>
 
                           {/* Outer Symmetrical Seat Dots */}
                           {Array.from({ length: capacity }).map((_, i) => {
                             const angle = (2 * Math.PI * i) / capacity - Math.PI / 2;
-                            const radius = 56; // Position outside table circle
+                            const radius = 56;
                             const dotSize = 11;
                             const left = 80 + radius * Math.cos(angle) - dotSize / 2;
                             const top = 80 + radius * Math.sin(angle) - dotSize / 2;
 
-                            const guest = guests[i]; // guest assigned to this seat slot
+                            const guest = guests[i];
 
                             return (
                               <div 
@@ -1358,27 +1379,27 @@ export function SeatingManager({ rsvps, setRsvps, weddingId, settings }: Seating
                                 className="absolute rounded-full group/seat cursor-pointer"
                               >
                                 {/* Seat Dot Visualizer */}
-                                <div className={`w-full h-full rounded-full transition-all duration-300 border ${
+                                <div className={`w-full h-full rounded-full transition-all duration-200 border ${
                                   guest 
                                     ? (guest.isCheckIn 
-                                        ? 'bg-emerald-500 border-emerald-600 scale-110 shadow-sm shadow-emerald-200' 
-                                        : 'bg-indigo-500 border-indigo-600 scale-110 shadow-sm shadow-indigo-200')
-                                    : 'bg-slate-200 border-slate-300 hover:bg-slate-300 hover:scale-125'
+                                        ? 'bg-emerald-600 border-emerald-700 scale-110' 
+                                        : 'bg-[#C55221] border-[#9F3E16] scale-110')
+                                    : 'bg-[#EFECE5] border-[#D6D0C4] hover:border-[#C55221]/60 hover:scale-125'
                                 }`} />
                                 
                                 {/* Pure CSS Tooltip on Hover */}
                                 {guest && (
                                   <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover/seat:flex flex-col items-center z-50 pointer-events-none">
-                                    <div className="bg-slate-900 text-white text-[10px] py-1 px-2.5 rounded-lg font-medium whitespace-nowrap shadow-xl leading-none flex items-center gap-1.5">
+                                    <div className="bg-[#1A1715] text-[#F8F6F1] text-[10px] py-1.5 px-2.5 rounded-sm font-medium whitespace-nowrap shadow-xl leading-none flex items-center gap-1.5">
                                       {guest.isVip && <Crown size={9} className="text-amber-400" />}
                                       <span>{formatNameLastFirst(guest.name)}</span>
                                       {guest.isCheckIn ? (
-                                        <span className="text-emerald-400 text-[8px] font-bold uppercase">(Present)</span>
+                                        <span className="text-emerald-400 font-mono text-[8px] font-bold uppercase">(Present)</span>
                                       ) : (
-                                        <span className="text-indigo-300 text-[8px] font-bold uppercase">(Seated)</span>
+                                        <span className="text-[#E09B7D] font-mono text-[8px] font-bold uppercase">(Seated)</span>
                                       )}
                                     </div>
-                                    <div className="w-1.5 h-1.5 bg-slate-900 rotate-45 -mt-0.5" />
+                                    <div className="w-1.5 h-1.5 bg-[#1A1715] rotate-45 -mt-0.5" />
                                   </div>
                                 )}
                               </div>
@@ -1387,9 +1408,9 @@ export function SeatingManager({ rsvps, setRsvps, weddingId, settings }: Seating
                         </div>
 
                         {/* Footer details */}
-                        <div className="w-full text-center mt-2 border-t border-[#D6D0C4]/60 pt-2 flex items-center justify-between text-[10px]">
-                          <span className="text-slate-400">Capacity: {capacity}</span>
-                          <span className={`font-semibold ${presentCount === guests.length && guests.length > 0 ? 'text-emerald-600' : 'text-[#524C44]'}`}>
+                        <div className="w-full text-center mt-2 border-t border-[#D6D0C4]/60 pt-2.5 flex items-center justify-between font-mono text-[10px] tabular-nums">
+                          <span className="text-[#524C44]">Cap: {capacity}</span>
+                          <span className={`font-bold ${presentCount === guests.length && guests.length > 0 ? 'text-emerald-700' : 'text-[#524C44]'}`}>
                             {presentCount} present
                           </span>
                         </div>
@@ -1400,13 +1421,13 @@ export function SeatingManager({ rsvps, setRsvps, weddingId, settings }: Seating
                   {/* Add Table Card */}
                   <button 
                     onClick={() => setIsAddTableModalOpen(true)}
-                    className="group relative rounded-sm p-4 min-h-[220px] flex flex-col items-center justify-center bg-[#F8F6F1] hover:bg-slate-100/60 border-2 border-dashed border-[#D6D0C4] hover:border-slate-300 cursor-pointer transition-all duration-300 hover:scale-[1.02] w-full"
+                    className="group relative rounded-sm p-5 min-h-[228px] flex flex-col items-center justify-center bg-[#FFFEFB]/60 hover:bg-[#FFFEFB] border-2 border-dashed border-[#D6D0C4] hover:border-[#C55221] cursor-pointer transition-all duration-200 w-full"
                   >
-                    <div className="w-16 h-16 rounded-full bg-slate-100 group-hover:bg-indigo-50 border border-[#D6D0C4] group-hover:border-indigo-200 flex items-center justify-center transition mb-3 shadow-inner">
-                      <Plus className="text-slate-400 group-hover:text-indigo-600 w-6 h-6 transition" />
+                    <div className="w-14 h-14 rounded-sm bg-[#EFECE5] group-hover:bg-[#C55221]/10 border border-[#D6D0C4] group-hover:border-[#C55221]/40 flex items-center justify-center transition-colors mb-3">
+                      <Plus className="text-[#524C44] group-hover:text-[#C55221] w-6 h-6 transition-colors" />
                     </div>
-                    <span className="font-serif text-sm font-bold text-slate-700 group-hover:text-indigo-950 transition">Add New Table</span>
-                    <span className="text-[10px] text-slate-400 mt-1 uppercase tracking-wider">Configure Seating & Type</span>
+                    <span className="font-serif text-sm font-bold text-[#1A1715] group-hover:text-[#C55221] transition-colors">Add New Table</span>
+                    <span className="font-mono text-[10px] text-[#524C44] mt-1 uppercase tracking-wider">Configure Seating & Type</span>
                   </button>
                 </div>
               </div>
@@ -1414,36 +1435,36 @@ export function SeatingManager({ rsvps, setRsvps, weddingId, settings }: Seating
           ) : (
             /* 🕒 ARRIVAL LOGS VIEW */
             <div className="space-y-6">
-              <div className="bg-slate-50/50 border border-[#D6D0C4] rounded-sm p-6">
+              <div className="bg-[#F8F6F1] border border-[#D6D0C4] rounded-sm p-6">
                 <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">
                   <div>
                     <h3 className="font-serif text-lg text-[#1A1715] font-bold">Real-time Guest Arrival Logs</h3>
                     <p className="text-xs text-[#524C44]">
-                      Live stream of checked-in guests attending the event. Displays their check-in times and assigned tables.
+                      Live stream of checked-in guests attending the event, with arrival times and assigned tables.
                     </p>
                   </div>
                   
                   <div className="flex items-center gap-2.5 shrink-0">
-                    <span className="shrink-0 bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-bold uppercase tracking-wider px-3 py-1.5 rounded-full flex items-center gap-1">
-                      <UserCheck size={12} className="text-emerald-600" /> {arrivalLogs.length} Checked In
+                    <span className="shrink-0 bg-emerald-50 border border-emerald-200 text-emerald-800 font-mono text-[10px] font-bold uppercase tracking-wider px-3 py-1.5 rounded-sm flex items-center gap-1.5 tabular-nums">
+                      <UserCheck size={12} className="text-emerald-700" /> {arrivalLogs.length} Checked In
                     </span>
                   </div>
                 </div>
 
                 {/* Filter and Search Bar inside logs tab */}
-                <div className="flex items-center gap-3 bg-[#FFFEFB] border border-[#D6D0C4] rounded-sm px-3 py-2 max-w-md">
-                  <Search size={14} className="text-slate-400 shrink-0" />
+                <div className="flex items-center gap-3 bg-[#FFFEFB] border border-[#D6D0C4] focus-within:border-[#C55221] rounded-sm px-3 py-2 max-w-md transition-colors">
+                  <Search size={14} className="text-[#524C44]/70 shrink-0" />
                   <input
                     type="text"
-                    placeholder="Search logs..."
+                    placeholder="Search arrival logs..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="bg-transparent text-xs w-full outline-none text-slate-800"
+                    className="bg-transparent text-xs w-full outline-none text-[#1A1715] placeholder:text-[#524C44]/60"
                   />
                   {searchQuery && (
                     <button 
                       onClick={() => setSearchQuery("")}
-                      className="p-0.5 hover:bg-slate-100 rounded-full text-[#524C44] hover:text-[#1A1715] transition cursor-pointer border-none bg-transparent"
+                      className="p-0.5 hover:bg-[#EFECE5] rounded-sm text-[#524C44] hover:text-[#1A1715] transition cursor-pointer border-none bg-transparent"
                     >
                       <X size={12} />
                     </button>
@@ -1451,11 +1472,11 @@ export function SeatingManager({ rsvps, setRsvps, weddingId, settings }: Seating
                 </div>
 
                 {/* Logs Table Container */}
-                <div className="mt-6 bg-[#FFFEFB] border border-[#D6D0C4] rounded-sm overflow-hidden shadow-xs">
+                <div className="mt-5 bg-[#FFFEFB] border border-[#D6D0C4] rounded-sm overflow-hidden">
                   <div className="overflow-x-auto max-h-[550px] overflow-y-auto">
                     <table className="w-full text-left border-collapse">
-                      <thead className="bg-[#F8F6F1] border-b border-[#D6D0C4] sticky top-0 z-10">
-                        <tr className="text-[10px] uppercase font-bold tracking-widest text-[#524C44]">
+                      <thead className="bg-[#EFECE5] border-b border-[#D6D0C4] sticky top-0 z-10">
+                        <tr className="font-mono text-[10px] uppercase font-bold tracking-[0.14em] text-[#524C44]">
                           <th className="px-5 py-3.5 whitespace-nowrap">Full Name</th>
                           <th className="px-5 py-3.5 whitespace-nowrap">Group</th>
                           <th className="px-5 py-3.5 whitespace-nowrap">Time Check In</th>
@@ -1463,7 +1484,7 @@ export function SeatingManager({ rsvps, setRsvps, weddingId, settings }: Seating
                           <th className="px-5 py-3.5 text-right whitespace-nowrap">Action</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100 text-xs">
+                      <tbody className="divide-y divide-[#D6D0C4]/50 text-xs">
                         {filteredLogs.map((log) => {
                           let checkInTimeStr = "Just now";
                           if (log.checkInTime) {
@@ -1481,19 +1502,19 @@ export function SeatingManager({ rsvps, setRsvps, weddingId, settings }: Seating
                           const resolvedGroup = log.group || parentGuest?.group || "";
 
                           return (
-                            <tr key={log.id} className="hover:bg-slate-50/60 transition-colors">
+                            <tr key={log.id} className="hover:bg-[#F8F6F1] transition-colors">
                               <td className="px-5 py-3.5 whitespace-nowrap">
                                 <div className="flex items-center gap-2">
-                                  <span className="font-semibold text-slate-800 text-[13px]">
+                                  <span className="font-semibold text-[#1A1715] text-[13px]">
                                     {formatNameLastFirst(log.name)}
                                   </span>
                                   {isVip && (
-                                    <span className="text-amber-600 text-[10px] shrink-0 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 font-bold inline-flex items-center gap-0.5" title="VIP Guest">
+                                    <span className="text-amber-700 font-mono text-[9px] shrink-0 bg-amber-50 px-1.5 py-0.5 rounded-sm border border-amber-200 font-bold inline-flex items-center gap-0.5" title="VIP Guest">
                                       <Crown size={9} /> VIP
                                     </span>
                                   )}
                                   {log.isPlusOne && (
-                                    <span className="text-[#524C44] text-[10px] shrink-0 bg-slate-100 px-1.5 py-0.5 rounded border border-[#D6D0C4] font-medium">
+                                    <span className="text-[#524C44] font-mono text-[9px] shrink-0 bg-[#EFECE5] px-1.5 py-0.5 rounded-sm border border-[#D6D0C4] font-medium uppercase">
                                       Companion
                                     </span>
                                   )}
@@ -1501,23 +1522,23 @@ export function SeatingManager({ rsvps, setRsvps, weddingId, settings }: Seating
                               </td>
                               <td className="px-5 py-3.5 whitespace-nowrap">
                                 {resolvedGroup ? (
-                                  <span className="inline-flex items-center gap-1 text-[11px] text-[#524C44] bg-slate-100 px-2.5 py-1 rounded-md font-semibold border border-[#D6D0C4]/50">
+                                  <span className="inline-flex items-center gap-1 text-[11px] text-[#524C44] bg-[#F8F6F1] px-2.5 py-1 rounded-sm font-medium border border-[#D6D0C4]">
                                     <Users size={10} /> {resolvedGroup}
                                   </span>
                                 ) : (
-                                  <span className="text-slate-300 italic">—</span>
+                                  <span className="text-[#524C44]/40 italic">—</span>
                                 )}
                               </td>
                               <td className="px-5 py-3.5 whitespace-nowrap">
-                                <span className="text-xs text-[#524C44] font-medium inline-flex items-center gap-1.5 tabular-nums">
-                                  <Clock size={12} className="text-slate-400" /> {checkInTimeStr}
+                                <span className="font-mono text-xs text-[#524C44] font-medium inline-flex items-center gap-1.5 tabular-nums">
+                                  <Clock size={12} className="text-[#C55221]" /> {checkInTimeStr}
                                 </span>
                               </td>
                               <td className="px-5 py-3.5 whitespace-nowrap">
-                                <span className={`text-xs font-bold tabular-nums px-2.5 py-1 rounded-md border inline-block ${
+                                <span className={`font-mono text-[11px] font-bold tabular-nums px-2.5 py-1 rounded-sm border inline-block ${
                                   isVip
-                                    ? 'bg-amber-50 text-amber-700 border-amber-200'
-                                    : 'bg-[#F8F6F1] text-slate-700 border-[#D6D0C4]'
+                                    ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                    : 'bg-[#F8F6F1] text-[#1A1715] border-[#D6D0C4]'
                                 }`}>
                                   {log.tableNo ? formatTableNo(log.tableNo) : "Unassigned"}
                                 </span>
@@ -1525,7 +1546,7 @@ export function SeatingManager({ rsvps, setRsvps, weddingId, settings }: Seating
                               <td className="px-5 py-3.5 text-right whitespace-nowrap">
                                 <button
                                   onClick={() => handleToggleCheckIn(log)}
-                                  className="px-2.5 py-1 rounded-lg text-[11px] font-bold uppercase tracking-wider border transition inline-flex items-center gap-1 cursor-pointer bg-[#FFFEFB] hover:bg-rose-50/30 text-[#524C44] hover:text-rose-600 border-[#D6D0C4] hover:border-rose-200"
+                                  className="px-2.5 py-1 rounded-sm font-mono text-[10px] font-bold uppercase tracking-wider border transition inline-flex items-center gap-1 cursor-pointer bg-[#FFFEFB] hover:bg-red-50 text-[#524C44] hover:text-red-600 border-[#D6D0C4] hover:border-red-200"
                                   title="Checkout guest"
                                 >
                                   <X size={12} /> Checkout
@@ -1537,7 +1558,7 @@ export function SeatingManager({ rsvps, setRsvps, weddingId, settings }: Seating
 
                         {filteredLogs.length === 0 && (
                           <tr>
-                            <td colSpan={5} className="p-12 text-center text-slate-400 italic text-sm">
+                            <td colSpan={5} className="p-12 text-center text-[#524C44] italic text-xs">
                               {searchQuery ? "No matching logs found." : "No checked-in arrivals logged yet."}
                             </td>
                           </tr>
@@ -1555,31 +1576,29 @@ export function SeatingManager({ rsvps, setRsvps, weddingId, settings }: Seating
       <AnimatePresence>
         {isSeatingBoardOpen && (
           <div className="fixed inset-0 z-[110] flex items-center justify-center p-4">
-            {/* Backdrop */}
             <motion.div 
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setIsSeatingBoardOpen(false)}
-              className="absolute inset-0 bg-slate-950/40 backdrop-blur-xs" 
+              className="absolute inset-0 bg-[#1A1715]/60 backdrop-blur-xs" 
             />
             
-            {/* Modal Box */}
             <motion.div 
-              initial={{ opacity: 0, scale: 0.95, y: 20 }}
+              initial={{ opacity: 0, scale: 0.96, y: 12 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="relative bg-[#FFFEFB] w-full max-w-md rounded-sm shadow-xl overflow-hidden z-10 flex flex-col"
+              exit={{ opacity: 0, scale: 0.96, y: 12 }}
+              className="relative bg-[#FFFEFB] border border-[#D6D0C4] w-full max-w-md rounded-sm shadow-2xl overflow-hidden z-10 flex flex-col"
             >
               {/* Header */}
-              <div className="p-6 border-b border-[#D6D0C4]/60 bg-[#F8F6F1] flex items-center justify-between">
+              <div className="p-6 border-b border-[#D6D0C4] bg-[#F8F6F1] flex items-center justify-between">
                 <div>
                   <h3 className="font-serif text-lg font-bold text-[#1A1715]">Entrance Seating Board</h3>
                   <p className="text-xs text-[#524C44]">Scan code to find table numbers live.</p>
                 </div>
                 <button 
                   onClick={() => setIsSeatingBoardOpen(false)}
-                  className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-[#1A1715] transition border-none bg-transparent cursor-pointer"
+                  className="p-1.5 hover:bg-[#EFECE5] rounded-sm text-[#524C44] hover:text-[#1A1715] transition border-none bg-transparent cursor-pointer"
                 >
                   <X size={18} />
                 </button>
@@ -1588,11 +1607,11 @@ export function SeatingManager({ rsvps, setRsvps, weddingId, settings }: Seating
               {/* Content */}
               <div className="p-6 flex flex-col items-center text-center space-y-6">
                 <p className="text-xs text-[#524C44] px-2 leading-relaxed">
-                  Download and print this QR code for the greeting desk. Entering guests can scan it on their smartphones to instantly check in and view their table assignments!
+                  Download and print this QR code for the greeting desk. Entering guests can scan it on their smartphones to instantly check in and view their table assignments.
                 </p>
 
                 {/* QR Code Container */}
-                <div className="bg-[#FFFEFB] p-4 border border-slate-150 rounded-sm shadow-xs inline-flex justify-center">
+                <div className="bg-[#FFFEFB] p-4 border border-[#D6D0C4] rounded-sm inline-flex justify-center">
                   <QRCode
                     id="seating-qr-code-svg"
                     value={seatFinderUrl}
@@ -1606,7 +1625,7 @@ export function SeatingManager({ rsvps, setRsvps, weddingId, settings }: Seating
                 <div className="w-full space-y-2.5">
                   <button
                     onClick={downloadQRCode}
-                    className="w-full flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white py-3 px-4 rounded-sm text-xs font-bold uppercase tracking-wider transition shadow-md border-none cursor-pointer"
+                    className="w-full flex items-center justify-center gap-2 bg-[#C55221] hover:bg-[#9F3E16] text-white py-3 px-4 rounded-sm font-mono text-[10px] font-bold uppercase tracking-[0.16em] transition-colors border border-[#9F3E16] cursor-pointer"
                   >
                     <Download size={14} /> Download HQ QR Code
                   </button>
@@ -1615,17 +1634,17 @@ export function SeatingManager({ rsvps, setRsvps, weddingId, settings }: Seating
                     href={seatFinderUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="w-full flex items-center justify-center gap-2 bg-[#F8F6F1] hover:bg-slate-100 text-slate-700 hover:text-[#1A1715] py-3 px-4 rounded-sm text-xs font-bold uppercase tracking-wider transition border border-[#D6D0C4] text-center no-underline animate-none"
+                    className="w-full flex items-center justify-center gap-2 bg-[#F8F6F1] hover:bg-[#EFECE5] text-[#1A1715] py-3 px-4 rounded-sm font-mono text-[10px] font-bold uppercase tracking-[0.16em] transition-colors border border-[#D6D0C4] text-center no-underline"
                   >
                     Launch Live Seat Finder <ChevronRight size={14} />
                   </a>
                 </div>
 
                 {/* Info and Tips */}
-                <div className="w-full border-t border-[#D6D0C4]/60 pt-4 flex items-start gap-2.5 text-left text-slate-400">
-                  <HelpCircle size={14} className="shrink-0 mt-0.5 text-slate-400" />
-                  <p className="text-[10px] leading-relaxed text-slate-400">
-                    Guests can look up their own records live. Checked-in guests are marked <strong>Present</strong> instantly, helping wedding hosts track headcount in real-time.
+                <div className="w-full border-t border-[#D6D0C4]/70 pt-4 flex items-start gap-2.5 text-left text-[#524C44]">
+                  <HelpCircle size={14} className="shrink-0 mt-0.5 text-[#C55221]" />
+                  <p className="text-[11px] leading-relaxed text-[#524C44]">
+                    Guests can look up their own records live. Checked-in guests are marked <strong>Present</strong> instantly, helping hosts track headcount in real time.
                   </p>
                 </div>
               </div>
@@ -1638,31 +1657,29 @@ export function SeatingManager({ rsvps, setRsvps, weddingId, settings }: Seating
       <AnimatePresence>
         {activeTableDetail && (
           <div className="fixed inset-0 z-[110] flex items-center justify-center p-4">
-            {/* Backdrop */}
             <motion.div 
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setActiveTableDetail(null)}
-              className="absolute inset-0 bg-slate-950/40 backdrop-blur-xs" 
+              className="absolute inset-0 bg-[#1A1715]/60 backdrop-blur-xs" 
             />
             
-            {/* Modal Box */}
             <motion.div 
-              initial={{ opacity: 0, scale: 0.95, y: 20 }}
+              initial={{ opacity: 0, scale: 0.96, y: 12 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="relative bg-[#FFFEFB] w-full max-w-lg rounded-sm shadow-xl overflow-hidden z-10 flex flex-col max-h-[85vh]"
+              exit={{ opacity: 0, scale: 0.96, y: 12 }}
+              className="relative bg-[#FFFEFB] border border-[#D6D0C4] w-full max-w-lg rounded-sm shadow-2xl overflow-hidden z-10 flex flex-col max-h-[85vh]"
             >
               {/* Header */}
-              <div className="p-6 border-b border-[#D6D0C4]/60 bg-[#F8F6F1] flex items-center justify-between">
+              <div className="p-6 border-b border-[#D6D0C4] bg-[#F8F6F1] flex items-center justify-between">
                 <div>
                   <h3 className="font-serif text-lg font-bold text-[#1A1715]">Manage: {formatTableNo(activeTableDetail)}</h3>
-                  <p className="text-xs text-[#524C44]">Configure seats, assign guests, and save changes to the database.</p>
+                  <p className="text-xs text-[#524C44]">Configure seats, assign guests, and save changes.</p>
                 </div>
                 <button 
                   onClick={() => setActiveTableDetail(null)}
-                  className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-[#1A1715] transition border-none bg-transparent cursor-pointer"
+                  className="p-1.5 hover:bg-[#EFECE5] rounded-sm text-[#524C44] hover:text-[#1A1715] transition border-none bg-transparent cursor-pointer"
                 >
                   <X size={18} />
                 </button>
@@ -1673,28 +1690,26 @@ export function SeatingManager({ rsvps, setRsvps, weddingId, settings }: Seating
                 
                 {/* 1. Quick Config Form */}
                 <div className="bg-[#F8F6F1] border border-[#D6D0C4] rounded-sm p-4 space-y-4">
-                  <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Table Settings</h4>
+                  <h4 className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-[#524C44]">Table Settings</h4>
                   
                   <div className="grid grid-cols-2 gap-4">
-                    {/* Table Label */}
                     <div className="space-y-1.5">
-                      <label className="text-[10px] uppercase font-bold text-[#524C44] tracking-wider">Table #</label>
+                      <label className="font-mono text-[10px] uppercase font-bold text-[#524C44] tracking-wider block">Table #</label>
                       <input
                         type="text"
                         value={editTableName}
                         onChange={(e) => setEditTableName(e.target.value)}
-                        className="w-full text-xs font-semibold px-3 py-2 bg-[#FFFEFB] border border-[#D6D0C4] rounded-lg focus:outline-none focus:border-indigo-500"
+                        className="w-full text-xs font-semibold px-3 py-2 bg-[#FFFEFB] border border-[#D6D0C4] rounded-sm text-[#1A1715] focus:outline-none focus:border-[#C55221]"
                         placeholder="e.g. 1"
                       />
                     </div>
 
-                    {/* Seating Capacity */}
                     <div className="space-y-1.5">
-                      <label className="text-[10px] uppercase font-bold text-[#524C44] tracking-wider">Seat Capacity</label>
+                      <label className="font-mono text-[10px] uppercase font-bold text-[#524C44] tracking-wider block">Seat Capacity</label>
                       <select
                         value={editTableCapacity}
                         onChange={(e) => setEditTableCapacity(Number(e.target.value))}
-                        className="w-full text-xs font-semibold px-3 py-2 bg-[#FFFEFB] border border-[#D6D0C4] rounded-lg focus:outline-none focus:border-indigo-500 cursor-pointer"
+                        className="w-full text-xs font-semibold px-3 py-2 bg-[#FFFEFB] border border-[#D6D0C4] rounded-sm text-[#1A1715] focus:outline-none focus:border-[#C55221] cursor-pointer"
                       >
                         {[2, 4, 6, 8, 10, 12, 14, 16].map(c => (
                           <option key={c} value={c}>{c} Seats</option>
@@ -1704,22 +1719,22 @@ export function SeatingManager({ rsvps, setRsvps, weddingId, settings }: Seating
                   </div>
 
                   {/* VIP Toggle Switch */}
-                  <div className="flex items-center justify-between pt-2 border-t border-[#D6D0C4]/60">
-                    <div className="flex items-center gap-2">
-                      <Crown className={editTableIsVip ? 'text-amber-500' : 'text-slate-400'} size={16} />
+                  <div className="flex items-center justify-between pt-3 border-t border-[#D6D0C4]/70">
+                    <div className="flex items-center gap-2.5">
+                      <Crown className={editTableIsVip ? 'text-amber-600' : 'text-[#524C44]/50'} size={16} />
                       <div className="text-left">
-                        <span className="text-xs font-semibold text-slate-800 block">Mark as VIP Table</span>
-                        <span className="text-[10px] text-slate-400">Applies elegant VIP formatting and badges</span>
+                        <span className="text-xs font-semibold text-[#1A1715] block">Mark as VIP Table</span>
+                        <span className="text-[10px] text-[#524C44]">Applies VIP highlight and badge</span>
                       </div>
                     </div>
                     <button
                       type="button"
                       onClick={() => setEditTableIsVip(p => !p)}
                       className={`w-10 h-6 rounded-full p-1 transition-colors duration-200 focus:outline-none border-none cursor-pointer ${
-                        editTableIsVip ? 'bg-amber-500' : 'bg-slate-200'
+                        editTableIsVip ? 'bg-amber-600' : 'bg-[#D6D0C4]'
                       }`}
                     >
-                      <div className={`bg-[#FFFEFB] w-4 h-4 rounded-full shadow-md transform transition-transform duration-200 ${
+                      <div className={`bg-[#FFFEFB] w-4 h-4 rounded-full shadow-sm transform transition-transform duration-200 ${
                         editTableIsVip ? 'translate-x-4' : 'translate-x-0'
                       }`} />
                     </button>
@@ -1727,32 +1742,32 @@ export function SeatingManager({ rsvps, setRsvps, weddingId, settings }: Seating
                 </div>
 
                 {/* 2. Seated Guests List */}
-                <div className="space-y-3">
-                  <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                <div className="space-y-2.5">
+                  <h4 className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-[#524C44]">
                     Currently Seated ({tables.find(t => t[0] === activeTableDetail)?.[1].length || 0})
                   </h4>
 
-                  <div className="border border-[#D6D0C4] rounded-sm divide-y divide-slate-100 max-h-[160px] overflow-y-auto bg-[#FFFEFB]">
+                  <div className="border border-[#D6D0C4] rounded-sm divide-y divide-[#D6D0C4]/50 max-h-[160px] overflow-y-auto bg-[#FFFEFB]">
                     {(tables.find(t => t[0] === activeTableDetail)?.[1] || []).map(g => (
-                      <div key={g.id} className="p-3 flex items-center justify-between text-xs hover:bg-slate-50/50">
-                        <span className="font-semibold text-slate-800 flex items-center gap-1.5">
-                          {formatNameLastFirst(g.name)} {g.isVip && <span className="text-amber-500">👑</span>}
+                      <div key={g.id} className="p-3 flex items-center justify-between text-xs hover:bg-[#F8F6F1]">
+                        <span className="font-semibold text-[#1A1715] flex items-center gap-1.5">
+                          {formatNameLastFirst(g.name)} {g.isVip && <Crown size={11} className="text-amber-600" />}
                         </span>
                         
                         <div className="flex items-center gap-2">
                           <button
                             onClick={() => handleToggleCheckIn(g)}
-                            className={`px-2 py-1 rounded text-[10px] font-bold uppercase border transition ${
+                            className={`px-2.5 py-1 rounded-sm font-mono text-[10px] font-bold uppercase border transition cursor-pointer ${
                               g.isCheckIn 
-                                ? 'bg-emerald-50 text-emerald-600 border-emerald-200' 
-                                : 'bg-[#F8F6F1] text-slate-400 border-[#D6D0C4] hover:text-slate-800'
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200' 
+                                : 'bg-[#F8F6F1] text-[#524C44] border-[#D6D0C4] hover:text-[#1A1715] hover:border-[#C55221]/50'
                             }`}
                           >
                             {g.isCheckIn ? 'Present' : 'Check-In'}
                           </button>
                           <button
                             onClick={() => handleUnseatGuest(g.id)}
-                            className="p-1 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded transition border-none bg-transparent cursor-pointer"
+                            className="p-1 text-[#524C44]/70 hover:text-red-600 hover:bg-red-50 rounded-sm transition border-none bg-transparent cursor-pointer"
                             title="Unseat guest"
                           >
                             <Trash2 size={13} />
@@ -1762,21 +1777,21 @@ export function SeatingManager({ rsvps, setRsvps, weddingId, settings }: Seating
                     ))}
 
                     {(tables.find(t => t[0] === activeTableDetail)?.[1] || []).length === 0 && (
-                      <div className="p-6 text-center text-slate-400 italic text-xs">
-                        No guests seated here yet. Use the tool below to assign guests!
+                      <div className="p-6 text-center text-[#524C44] italic text-xs">
+                        No guests seated here yet. Use the list below to assign guests.
                       </div>
                     )}
                   </div>
                 </div>
 
                 {/* 3. Assign Guest Panel */}
-                <div className="space-y-3 border-t border-[#D6D0C4]/60 pt-5">
-                  <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                <div className="space-y-2.5 border-t border-[#D6D0C4]/70 pt-5">
+                  <h4 className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-[#524C44]">
                     Seat Unassigned Guest ({unassignedGuests.length} available)
                   </h4>
 
                   <div className="relative">
-                    <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-400">
+                    <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-[#524C44]/70">
                       <Search size={13} />
                     </span>
                     <input
@@ -1784,20 +1799,20 @@ export function SeatingManager({ rsvps, setRsvps, weddingId, settings }: Seating
                       placeholder="Filter unassigned guests..."
                       value={assignSearchQuery}
                       onChange={(e) => setAssignSearchQuery(e.target.value)}
-                      className="w-full pl-8 pr-3 py-1.5 text-xs bg-[#F8F6F1] border border-[#D6D0C4] rounded-lg focus:outline-none focus:border-indigo-500"
+                      className="w-full pl-8 pr-3 py-2 text-xs bg-[#F8F6F1] border border-[#D6D0C4] rounded-sm text-[#1A1715] placeholder:text-[#524C44]/60 focus:outline-none focus:border-[#C55221]"
                     />
                   </div>
 
-                  <div className="border border-[#D6D0C4] rounded-sm divide-y divide-slate-100 max-h-[140px] overflow-y-auto bg-[#FFFEFB]">
+                  <div className="border border-[#D6D0C4] rounded-sm divide-y divide-[#D6D0C4]/50 max-h-[140px] overflow-y-auto bg-[#FFFEFB]">
                     {filteredUnassignedForModal.map(g => (
                       <div key={g.id} className="p-3 flex items-center justify-between text-xs hover:bg-[#F8F6F1]">
                         <div>
-                          <span className="font-semibold text-slate-800">{formatNameLastFirst(g.name)}</span>
-                          {g.group && <span className="text-[9px] text-slate-400 block">{g.group}</span>}
+                          <span className="font-semibold text-[#1A1715]">{formatNameLastFirst(g.name)}</span>
+                          {g.group && <span className="text-[10px] text-[#524C44] block">{g.group}</span>}
                         </div>
                         <button
                           onClick={() => handleAssignGuestToTable(g.id, activeTableDetail)}
-                          className="flex items-center gap-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[10px] font-extrabold uppercase px-2.5 py-1 rounded transition border-none cursor-pointer"
+                          className="flex items-center gap-1 bg-[#C55221]/10 hover:bg-[#C55221] text-[#C55221] hover:text-white font-mono text-[10px] font-bold uppercase px-2.5 py-1 rounded-sm transition-colors border border-[#C55221]/30 cursor-pointer"
                         >
                           <Plus size={10} /> Seat
                         </button>
@@ -1805,7 +1820,7 @@ export function SeatingManager({ rsvps, setRsvps, weddingId, settings }: Seating
                     ))}
 
                     {filteredUnassignedForModal.length === 0 && (
-                      <div className="p-6 text-center text-slate-400 italic text-xs">
+                      <div className="p-6 text-center text-[#524C44] italic text-xs">
                         No unassigned guests match search.
                       </div>
                     )}
@@ -1814,12 +1829,11 @@ export function SeatingManager({ rsvps, setRsvps, weddingId, settings }: Seating
               </div>
 
               {/* Action Footer */}
-              <div className="p-6 border-t border-[#D6D0C4]/60 bg-[#F8F6F1] flex items-center justify-between flex-wrap gap-3">
-                {/* Delete Table Action */}
+              <div className="p-5 border-t border-[#D6D0C4] bg-[#F8F6F1] flex items-center justify-between flex-wrap gap-3">
                 <button
                   onClick={() => handleDeleteTable(activeTableDetail)}
                   disabled={updatingId !== null}
-                  className="flex items-center gap-1.5 bg-red-50 hover:bg-red-100 text-red-600 px-4 py-2.5 rounded-sm text-xs font-bold uppercase tracking-wider transition border-none cursor-pointer"
+                  className="flex items-center gap-1.5 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 px-4 py-2.5 rounded-sm font-mono text-[10px] font-bold uppercase tracking-wider transition cursor-pointer"
                 >
                   <Trash2 size={13} /> Delete Table
                 </button>
@@ -1827,14 +1841,14 @@ export function SeatingManager({ rsvps, setRsvps, weddingId, settings }: Seating
                 <div className="flex items-center gap-2">
                   <button
                     onClick={() => setActiveTableDetail(null)}
-                    className="bg-[#FFFEFB] border border-[#D6D0C4] hover:bg-[#F8F6F1] text-slate-700 px-4 py-2.5 rounded-sm text-xs font-bold uppercase tracking-wider transition cursor-pointer"
+                    className="bg-[#FFFEFB] border border-[#D6D0C4] hover:bg-[#EFECE5] text-[#1A1715] px-4 py-2.5 rounded-sm font-mono text-[10px] font-bold uppercase tracking-wider transition cursor-pointer"
                   >
                     Cancel
                   </button>
                   <button
                     onClick={handleSaveTableConfig}
                     disabled={updatingId !== null || !editTableName.trim()}
-                    className="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-sm text-xs font-bold uppercase tracking-wider transition shadow-md border-none cursor-pointer"
+                    className="bg-[#C55221] hover:bg-[#9F3E16] text-white px-5 py-2.5 rounded-sm font-mono text-[10px] font-bold uppercase tracking-wider transition-colors border border-[#9F3E16] cursor-pointer disabled:opacity-50"
                   >
                     Save Changes
                   </button>
@@ -1849,31 +1863,29 @@ export function SeatingManager({ rsvps, setRsvps, weddingId, settings }: Seating
       <AnimatePresence>
         {isAddTableModalOpen && (
           <div className="fixed inset-0 z-[110] flex items-center justify-center p-4">
-            {/* Backdrop */}
             <motion.div 
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setIsAddTableModalOpen(false)}
-              className="absolute inset-0 bg-slate-950/40 backdrop-blur-xs" 
+              className="absolute inset-0 bg-[#1A1715]/60 backdrop-blur-xs" 
             />
             
-            {/* Modal Box */}
             <motion.div 
-              initial={{ opacity: 0, scale: 0.95, y: 20 }}
+              initial={{ opacity: 0, scale: 0.96, y: 12 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="relative bg-[#FFFEFB] w-full max-w-sm rounded-sm shadow-xl overflow-hidden z-10"
+              exit={{ opacity: 0, scale: 0.96, y: 12 }}
+              className="relative bg-[#FFFEFB] border border-[#D6D0C4] w-full max-w-sm rounded-sm shadow-2xl overflow-hidden z-10"
             >
               {/* Header */}
-              <div className="p-5 border-b border-[#D6D0C4]/60 bg-[#F8F6F1] flex items-center justify-between">
+              <div className="p-5 border-b border-[#D6D0C4] bg-[#F8F6F1] flex items-center justify-between">
                 <div>
                   <h3 className="font-serif text-base font-bold text-[#1A1715]">Create Seating Table</h3>
-                  <p className="text-[10px] text-[#524C44]">Adds a new virtual physical table to your room layout.</p>
+                  <p className="text-[11px] text-[#524C44]">Add a new table to your room floor plan.</p>
                 </div>
                 <button 
                   onClick={() => setIsAddTableModalOpen(false)}
-                  className="p-1 hover:bg-slate-100 rounded text-slate-400 hover:text-[#1A1715] transition border-none bg-transparent cursor-pointer"
+                  className="p-1.5 hover:bg-[#EFECE5] rounded-sm text-[#524C44] hover:text-[#1A1715] transition border-none bg-transparent cursor-pointer"
                 >
                   <X size={16} />
                 </button>
@@ -1881,24 +1893,24 @@ export function SeatingManager({ rsvps, setRsvps, weddingId, settings }: Seating
 
               {/* Form content */}
               <div className="p-5 space-y-4">
-                <div className="space-y-1">
-                  <label className="text-[10px] uppercase font-bold text-[#524C44] tracking-wider">Table #</label>
+                <div className="space-y-1.5">
+                  <label className="font-mono text-[10px] uppercase font-bold text-[#524C44] tracking-wider block">Table #</label>
                   <input
                     type="text"
                     value={newTableName}
                     onChange={(e) => setNewTableName(e.target.value)}
-                    className="w-full text-xs font-semibold px-3 py-2 border border-[#D6D0C4] rounded-lg focus:outline-none focus:border-indigo-500"
+                    className="w-full text-xs font-semibold px-3 py-2 bg-[#F8F6F1] border border-[#D6D0C4] rounded-sm text-[#1A1715] focus:outline-none focus:border-[#C55221]"
                     placeholder="e.g. 1"
                     autoFocus
                   />
                 </div>
 
-                <div className="space-y-1">
-                  <label className="text-[10px] uppercase font-bold text-[#524C44] tracking-wider">Default Seat Capacity</label>
+                <div className="space-y-1.5">
+                  <label className="font-mono text-[10px] uppercase font-bold text-[#524C44] tracking-wider block">Default Seat Capacity</label>
                   <select
                     value={newTableCapacity}
                     onChange={(e) => setNewTableCapacity(Number(e.target.value))}
-                    className="w-full text-xs font-semibold px-3 py-2 border border-[#D6D0C4] rounded-lg focus:outline-none focus:border-indigo-500 cursor-pointer"
+                    className="w-full text-xs font-semibold px-3 py-2 bg-[#F8F6F1] border border-[#D6D0C4] rounded-sm text-[#1A1715] focus:outline-none focus:border-[#C55221] cursor-pointer"
                   >
                     {[2, 4, 6, 8, 10, 12, 14, 16].map(c => (
                       <option key={c} value={c}>{c} Seats</option>
@@ -1907,22 +1919,22 @@ export function SeatingManager({ rsvps, setRsvps, weddingId, settings }: Seating
                 </div>
 
                 {/* VIP Toggle Switch */}
-                <div className="flex items-center justify-between pt-2 border-t border-[#D6D0C4]/60">
-                  <div className="flex items-center gap-2">
-                    <Crown className={newTableIsVip ? 'text-amber-500' : 'text-slate-300'} size={16} />
+                <div className="flex items-center justify-between pt-3 border-t border-[#D6D0C4]/70">
+                  <div className="flex items-center gap-2.5">
+                    <Crown className={newTableIsVip ? 'text-amber-600' : 'text-[#524C44]/50'} size={16} />
                     <div className="text-left">
-                      <span className="text-xs font-semibold text-slate-800 block">Mark as VIP Table</span>
-                      <span className="text-[10px] text-slate-400">Applies elegant VIP formatting and badges</span>
+                      <span className="text-xs font-semibold text-[#1A1715] block">Mark as VIP Table</span>
+                      <span className="text-[10px] text-[#524C44]">Applies VIP highlight and badge</span>
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => setNewTableIsVip(p => !p)}
                     className={`w-10 h-6 rounded-full p-1 transition-colors duration-200 focus:outline-none border-none cursor-pointer ${
-                      newTableIsVip ? 'bg-amber-500' : 'bg-slate-200'
+                      newTableIsVip ? 'bg-amber-600' : 'bg-[#D6D0C4]'
                     }`}
                   >
-                    <div className={`bg-[#FFFEFB] w-4 h-4 rounded-full shadow-md transform transition-transform duration-200 ${
+                    <div className={`bg-[#FFFEFB] w-4 h-4 rounded-full shadow-sm transform transition-transform duration-200 ${
                       newTableIsVip ? 'translate-x-4' : 'translate-x-0'
                     }`} />
                   </button>
@@ -1930,17 +1942,17 @@ export function SeatingManager({ rsvps, setRsvps, weddingId, settings }: Seating
               </div>
 
               {/* Footer */}
-              <div className="p-5 border-t border-[#D6D0C4]/60 bg-[#F8F6F1] flex justify-end gap-2">
+              <div className="p-5 border-t border-[#D6D0C4] bg-[#F8F6F1] flex justify-end gap-2">
                 <button
                   onClick={() => setIsAddTableModalOpen(false)}
-                  className="bg-[#FFFEFB] border border-[#D6D0C4] hover:bg-[#F8F6F1] text-slate-700 px-4 py-2 rounded-sm text-xs font-bold uppercase tracking-wider transition cursor-pointer"
+                  className="bg-[#FFFEFB] border border-[#D6D0C4] hover:bg-[#EFECE5] text-[#1A1715] px-4 py-2 rounded-sm font-mono text-[10px] font-bold uppercase tracking-wider transition cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   onClick={handleAddTable}
                   disabled={!newTableName.trim()}
-                  className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-sm text-xs font-bold uppercase tracking-wider transition shadow-md border-none cursor-pointer"
+                  className="bg-[#C55221] hover:bg-[#9F3E16] text-white px-5 py-2 rounded-sm font-mono text-[10px] font-bold uppercase tracking-wider transition-colors border border-[#9F3E16] cursor-pointer disabled:opacity-50"
                 >
                   Create
                 </button>
@@ -1953,17 +1965,17 @@ export function SeatingManager({ rsvps, setRsvps, weddingId, settings }: Seating
       {/* SHARE WITH COORDINATOR MODAL */}
       <AnimatePresence>
         {isShareModalOpen && (
-          <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[9999] flex items-center justify-center p-4">
+          <div className="fixed inset-0 bg-[#1A1715]/60 backdrop-blur-xs z-[9999] flex items-center justify-center p-4">
             <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 10 }}
+              initial={{ opacity: 0, scale: 0.96, y: 10 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 10 }}
-              className="bg-[#FFFEFB] rounded-sm shadow-2xl max-w-md w-full p-6 sm:p-8 space-y-6 relative border border-[#D6D0C4]/60"
+              exit={{ opacity: 0, scale: 0.96, y: 10 }}
+              className="bg-[#FFFEFB] rounded-sm shadow-2xl max-w-md w-full p-6 sm:p-8 space-y-6 relative border border-[#D6D0C4]"
             >
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-sm bg-orange-500 text-white flex items-center justify-center shadow-xs">
-                    <Share2 size={20} />
+                  <div className="w-10 h-10 rounded-sm bg-[#C55221] text-white flex items-center justify-center shrink-0">
+                    <Share2 size={18} />
                   </div>
                   <div>
                     <h3 className="font-serif font-bold text-xl text-[#1A1715]">
@@ -1974,33 +1986,33 @@ export function SeatingManager({ rsvps, setRsvps, weddingId, settings }: Seating
                 </div>
                 <button 
                   onClick={() => setIsShareModalOpen(false)}
-                  className="text-slate-400 hover:text-[#524C44] cursor-pointer border-none bg-transparent p-1.5 rounded-lg hover:bg-slate-100 transition-colors"
+                  className="text-[#524C44] hover:text-[#1A1715] cursor-pointer border-none bg-transparent p-1.5 rounded-sm hover:bg-[#EFECE5] transition-colors"
                 >
                   <X size={18} />
                 </button>
               </div>
 
               {/* Seating & Attendance Stats Summary */}
-              <div className="bg-[#F8F6F1] p-4 rounded-sm space-y-3 border border-[#D6D0C4]/60">
-                <div className="grid grid-cols-3 gap-2 text-center">
-                  <div className="bg-[#FFFEFB] p-2.5 rounded-sm border border-[#D6D0C4]/60 shadow-2xs">
-                    <p className="text-[9px] uppercase font-bold text-slate-400">Seated Guests</p>
-                    <p className="font-serif font-bold text-base text-[#1A1715]">{stats.assignedSeating}</p>
+              <div className="bg-[#F8F6F1] p-4 rounded-sm border border-[#D6D0C4]">
+                <div className="grid grid-cols-3 gap-2.5 text-center">
+                  <div className="bg-[#FFFEFB] p-2.5 rounded-sm border border-[#D6D0C4]">
+                    <p className="font-mono text-[9px] uppercase font-bold text-[#524C44]">Seated</p>
+                    <p className="font-serif font-bold text-lg text-[#1A1715] tabular-nums">{stats.assignedSeating}</p>
                   </div>
-                  <div className="bg-[#FFFEFB] p-2.5 rounded-sm border border-emerald-100 shadow-2xs">
-                    <p className="text-[9px] uppercase font-bold text-emerald-600">Present</p>
-                    <p className="font-serif font-bold text-base text-emerald-800">{stats.checkedIn}</p>
+                  <div className="bg-[#FFFEFB] p-2.5 rounded-sm border border-emerald-200">
+                    <p className="font-mono text-[9px] uppercase font-bold text-emerald-700">Present</p>
+                    <p className="font-serif font-bold text-lg text-emerald-800 tabular-nums">{stats.checkedIn}</p>
                   </div>
-                  <div className="bg-[#FFFEFB] p-2.5 rounded-sm border border-indigo-100 shadow-2xs">
-                    <p className="text-[9px] uppercase font-bold text-indigo-600">Tables</p>
-                    <p className="font-serif font-bold text-base text-indigo-800">{tables.length}</p>
+                  <div className="bg-[#FFFEFB] p-2.5 rounded-sm border border-[#C55221]/30">
+                    <p className="font-mono text-[9px] uppercase font-bold text-[#C55221]">Tables</p>
+                    <p className="font-serif font-bold text-lg text-[#1A1715] tabular-nums">{tables.length}</p>
                   </div>
                 </div>
               </div>
 
               {/* Direct Link Input */}
               <div className="space-y-2">
-                <label className="text-[10px] uppercase font-bold tracking-widest text-[#524C44] block">
+                <label className="font-mono text-[10px] uppercase font-bold tracking-[0.14em] text-[#524C44] block">
                   Coordinator Direct Portal URL
                 </label>
                 <div className="flex items-center gap-2">
@@ -2008,11 +2020,11 @@ export function SeatingManager({ rsvps, setRsvps, weddingId, settings }: Seating
                     type="text"
                     readOnly
                     value={coordinatorPortalUrl}
-                    className="flex-1 px-3 py-2.5 text-xs bg-[#F8F6F1] border border-[#D6D0C4] rounded-sm outline-none font-mono text-slate-700 select-all"
+                    className="flex-1 px-3 py-2.5 text-xs bg-[#F8F6F1] border border-[#D6D0C4] rounded-sm outline-none font-mono text-[#1A1715] select-all"
                   />
                   <button
                     onClick={copyCoordinatorLink}
-                    className="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs uppercase font-bold tracking-wider rounded-sm transition-all cursor-pointer border-none flex items-center gap-1.5 shrink-0"
+                    className="px-4 py-2.5 bg-[#1A1715] hover:bg-[#C55221] text-white font-mono text-[10px] uppercase font-bold tracking-wider rounded-sm transition-colors cursor-pointer border-none flex items-center gap-1.5 shrink-0"
                   >
                     {copiedLink ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}
                     {copiedLink ? 'Copied' : 'Copy'}
@@ -2020,10 +2032,10 @@ export function SeatingManager({ rsvps, setRsvps, weddingId, settings }: Seating
                 </div>
               </div>
 
-              <div className="p-3.5 bg-amber-50 border border-amber-200/60 rounded-sm text-amber-900 text-[11px] leading-relaxed flex items-start gap-2.5">
-                <Crown size={16} className="text-amber-600 shrink-0 mt-0.5" />
+              <div className="p-3.5 bg-[#F8F6F1] border border-[#D6D0C4] rounded-sm text-[#524C44] text-[11px] leading-relaxed flex items-start gap-2.5">
+                <Crown size={15} className="text-[#C55221] shrink-0 mt-0.5" />
                 <span>
-                  <strong>Coordinator Access:</strong> Coordinators opening this link can view real-time guest arrivals, scan guest QR codes, and manage table seating directly on event day.
+                  <strong className="text-[#1A1715]">Coordinator Access:</strong> Anyone opening this link can view real-time guest arrivals, scan guest QR codes, and manage table seating on event day.
                 </span>
               </div>
             </motion.div>

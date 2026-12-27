@@ -22,6 +22,7 @@ import {
 import { onAuthStateChanged, User, signOut, updateProfile, deleteUser } from 'firebase/auth';
 
 import { ImageUploadInput } from '@/components/ImageUploadInput';
+import { CapacityUpgradeModal } from '@/components/CapacityUpgradeModal';
 import { Button } from '@/components/ui/button';
 
 import {
@@ -62,7 +63,7 @@ import { TEMPLATE_1_IMAGES } from '@/lib/templates/template1';
 
 import { WeddingSite } from '@/types';
 import { syncUserProfile, UserProfile } from '@/lib/userProfile';
-import { getUserMaxPax, getUserMaxWebsites, PLAN_FEATURES } from '@/lib/limits';
+import { getUserMaxPax, getEventMaxPax, getUserMaxWebsites, PLAN_FEATURES } from '@/lib/limits';
 
 /**
  * COLOR + FONT OPTIONS (for step 2)
@@ -608,6 +609,7 @@ export function Dashboard() {
     if (!user) return;
     const qPurchases = query(collection(db, 'website_purchases'), where('userId', '==', user.uid));
     const qPayments = query(collection(db, 'payments'), where('userId', '==', user.uid));
+    const qCapacityOrders = query(collection(db, 'capacity_orders'), where('userId', '==', user.uid));
     
     const unsubPurchases = onSnapshot(qPurchases, (snap) => {
       const data = snap.docs.map(d => ({ id: d.id, ...d.data(), type: 'extra_site' }));
@@ -618,8 +620,13 @@ export function Dashboard() {
       const data = snap.docs.map(d => ({ id: d.id, ...d.data(), type: 'plan_upgrade' }));
       setPaymentHistory(prev => [...prev.filter(p => !p.type || p.type !== 'plan_upgrade'), ...data]);
     });
+
+    const unsubCapacityOrders = onSnapshot(qCapacityOrders, (snap) => {
+      const data = snap.docs.map(d => ({ id: d.id, ...d.data(), type: 'capacity_package' }));
+      setPaymentHistory(prev => [...prev.filter(p => !p.type || p.type !== 'capacity_package'), ...data]);
+    });
     
-    return () => { unsubPurchases(); unsubPayments(); };
+    return () => { unsubPurchases(); unsubPayments(); unsubCapacityOrders(); };
   }, [user]);
 
   /**
@@ -796,6 +803,7 @@ export function Dashboard() {
 
   // PURCHASE LIMIT MODAL STATE
   const [isPurchaseLimitModalOpen, setIsPurchaseLimitModalOpen] = useState(false);
+  const [selectedCapacitySite, setSelectedCapacitySite] = useState<{ id: string; coupleNames?: string } | null>(null);
   const [selectedLimitPackage, setSelectedLimitPackage] = useState<{ guests: number, price: number } | null>(null);
 
   // PURCHASE WEBSITE MODAL STATE
@@ -810,10 +818,10 @@ export function Dashboard() {
   const [gcashQrUrl, setGcashQrUrl] = useState<string>('https://res.cloudinary.com/dmiv8rshm/image/upload/v1717088000/gcash_qr_dummy.png');
   const [gcashAccountName, setGcashAccountName] = useState<string>('WEDDING MANAGER SUPPORT');
   const [weddingPrice, setWeddingPrice] = useState<number>(750);
-  const [price10Guests, setPrice10Guests] = useState<number>(50);
-  const [price20Guests, setPrice20Guests] = useState<number>(100);
-  const [price50Guests, setPrice50Guests] = useState<number>(150);
-  const [price100Guests, setPrice100Guests] = useState<number>(250);
+  const [price10Guests, setPrice10Guests] = useState<number>(80);
+  const [price20Guests, setPrice20Guests] = useState<number>(150);
+  const [price50Guests, setPrice50Guests] = useState<number>(300);
+  const [price100Guests, setPrice100Guests] = useState<number>(500);
   const [pricingData, setPricingData] = useState<any>(null);
 
   useEffect(() => {
@@ -874,25 +882,34 @@ export function Dashboard() {
 
     setIsSubmittingPurchase(true);
     try {
-      await addDoc(collection(db, 'website_purchases'), {
-        userId: user.uid,
-        userEmail: user.email,
-        amount: weddingPrice,
-        paymentMethod: 'gcash',
-        paymentProofUrl: paymentProofUrl,
-        referenceNo: paymentReferenceNo.trim(),
-        status: 'pending',
-        createdAt: new Date().toISOString()
+      const idToken = await user.getIdToken();
+      const idempotencyKey = `slot-${(typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36)).replace(/[^a-zA-Z0-9_\-]/g, '')}`;
+      const res = await fetch('/api/orders/website-slot', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({
+          paymentMethod: 'gcash',
+          paymentProofUrl: paymentProofUrl.trim(),
+          referenceNo: paymentReferenceNo.trim(),
+          idempotencyKey,
+        }),
       });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to submit request.');
+      }
       
       alert('Your request has been submitted! Our admin will review and approve it shortly.');
       setIsPurchaseWebsiteModalOpen(false);
       setPurchaseStep('options');
       setPaymentProofUrl('');
       setPaymentReferenceNo('');
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to submit purchase request:', err);
-      alert('Failed to submit request. Please try again.');
+      alert(err?.message || 'Failed to submit request. Please try again.');
     } finally {
       setIsSubmittingPurchase(false);
     }
@@ -1080,19 +1097,27 @@ export function Dashboard() {
 
       setIsSubmittingCheckout(true);
       try {
-        await addDoc(collection(db, 'payments'), {
-          userId: user.uid,
-          userEmail: user.email,
-          userName: user.displayName || `${checkoutPlan.charAt(0).toUpperCase() + checkoutPlan.slice(1)} User`,
-          amount: finalPrice,
-          plan: checkoutPlan,
-          status: 'pending',
-          paymentMethod: 'gcash',
-          referenceNo: checkoutRefNo.trim(),
-          paymentProofUrl: checkoutProofUrl,
-          promoCode: promoCode || null,
-          createdAt: new Date().toISOString()
+        const idToken = await user.getIdToken();
+        const idempotencyKey = `plan-${(typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36)).replace(/[^a-zA-Z0-9_\-]/g, '')}`;
+        const res = await fetch('/api/orders/plan-upgrade', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${idToken}`,
+          },
+          body: JSON.stringify({
+            planId: 'standard',
+            paymentMethod: 'gcash',
+            referenceNo: checkoutRefNo.trim(),
+            paymentProofUrl: checkoutProofUrl.trim(),
+            promoCode: promoCode?.trim() || undefined,
+            idempotencyKey,
+          }),
         });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.error || 'Failed to submit upgrade payment reference.');
+        }
 
         alert('Your upgrade payment request has been submitted! Our admin will review and approve it shortly.');
         setCheckoutPlan(null);
@@ -1100,9 +1125,9 @@ export function Dashboard() {
         setCheckoutProofUrl('');
         setCheckoutRefNo('');
         setIsUpgradeModalOpen(false);
-      } catch (err) {
+      } catch (err: any) {
         console.error('Failed to submit upgrade payment reference:', err);
-        alert('Failed to submit. Please try again.');
+        alert(err?.message || 'Failed to submit. Please try again.');
       } finally {
         setIsSubmittingCheckout(false);
       }
@@ -1114,11 +1139,21 @@ export function Dashboard() {
   const handleCancelOrder = async (p: any) => {
     if (!window.confirm("Cancel this order?")) return;
     try {
-      await deleteDoc(doc(db, p.type === 'plan_upgrade' ? 'payments' : 'website_purchases', p.id));
+      if (p.type === 'capacity_package' && user) {
+        const idToken = await user.getIdToken();
+        const res = await fetch(`/api/capacity/orders/${encodeURIComponent(p.id)}/cancel`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${idToken}` },
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'Failed to cancel order.');
+      } else {
+        await deleteDoc(doc(db, p.type === 'plan_upgrade' ? 'payments' : 'website_purchases', p.id));
+      }
       alert("Order cancelled.");
-    } catch(err) {
+    } catch (err: any) {
       console.error(err);
-      alert("Failed to cancel order.");
+      alert(err?.message || "Failed to cancel order.");
     }
   };
 
@@ -1454,24 +1489,31 @@ export function Dashboard() {
 
             {/* PROJECTS LIST WITH NESTED ANALYTICS */}
             <div className="grid grid-cols-1 gap-6 mb-14">
-              {websites.map((site) => (
-                <SiteCard 
-                  key={site.id} 
-                  site={{ ...site, userRole: userProfile?.role || 'free' }} 
-                  onShare={handleShare} 
-                  onDelete={(site) => {
-                    setSiteToDelete(site);
-                    setIsDeleteModalOpen(true);
-                  }}
-                  activeMenu={activeMenu}
-                  setActiveMenu={setActiveMenu}
-                  siteRsvpsCount={siteStats[site.id] || { submitted: 0, total: 0 }}
-                  totalRsvpsCount={totalRsvpsCount}
-                  maxPaxLimit={maxPaxLimit}
-                  isLimitReached={isLimitReached}
-                  onIncreaseCapacity={() => setIsPurchaseLimitModalOpen(true)}
-                />
-              ))}
+              {websites.map((site) => {
+                const eventMaxPax = getEventMaxPax(userProfile, site as any, plans);
+                const eventTotalGuests = siteStats[site.id]?.total || 0;
+                return (
+                  <SiteCard 
+                    key={site.id} 
+                    site={{ ...site, userRole: userProfile?.role || 'free' }} 
+                    onShare={handleShare} 
+                    onDelete={(site) => {
+                      setSiteToDelete(site);
+                      setIsDeleteModalOpen(true);
+                    }}
+                    activeMenu={activeMenu}
+                    setActiveMenu={setActiveMenu}
+                    siteRsvpsCount={siteStats[site.id] || { submitted: 0, total: 0 }}
+                    totalRsvpsCount={eventTotalGuests}
+                    maxPaxLimit={eventMaxPax}
+                    isLimitReached={eventTotalGuests >= eventMaxPax}
+                    onIncreaseCapacity={() => {
+                      setSelectedCapacitySite({ id: site.id, coupleNames: site.coupleNames });
+                      setIsPurchaseLimitModalOpen(true);
+                    }}
+                  />
+                );
+              })}
             </div>
 
 
@@ -2730,75 +2772,14 @@ export function Dashboard() {
         )}
       </AnimatePresence>
 
-      {/* PURCHASE LIMIT MODAL */}
-      <AnimatePresence>
-        {isPurchaseLimitModalOpen && (
-          <div className="fixed inset-0 z-[110] flex items-center justify-center p-4">
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setIsPurchaseLimitModalOpen(false)}
-              className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-            />
-
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 10 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 10 }}
-              className="bg-[#FFFEFB] max-w-md w-full relative z-10 shadow-2xl overflow-hidden font-sans rounded-sm border border-[#D6D0C4]"
-            >
-              <div className="p-8 border-b border-[#D6D0C4] flex items-center justify-between">
-                <div>
-                  <p className="text-[10px] uppercase font-bold tracking-widest text-[#C55221] mb-1">Boost Guest Capacity</p>
-                  <h3 className="font-display-impeccable font-bold text-2xl text-[#1A1715]">Increase Guest Limit</h3>
-                </div>
-                <button
-                  onClick={() => setIsPurchaseLimitModalOpen(false)}
-                  className="p-2 hover:bg-[#EFECE5] rounded-full text-[#524C44] hover:text-[#1A1715] cursor-pointer"
-                >
-                  <X size={20} />
-                </button>
-              </div>
-
-              <div className="p-8 space-y-8">
-                <div className="space-y-4">
-                  <p className="text-[10px] uppercase tracking-widest text-[#524C44] font-bold mb-4">Choose Package</p>
-                  <div className="grid grid-cols-2 gap-4">
-                    {LIMIT_PACKAGES.map((pkg) => (
-                      <button
-                        key={pkg.guests}
-                        onClick={() => setSelectedLimitPackage(pkg)}
-                        className={`p-4 border rounded-sm transition-all text-left cursor-pointer ${
-                          selectedLimitPackage?.guests === pkg.guests 
-                            ? 'border-[#C55221] bg-red-50/40 ring-1 ring-[#C55221]' 
-                            : 'border-[#D6D0C4] hover:border-[#333333] bg-[#F8F6F1]'
-                        }`}
-                      >
-                        <p className="text-sm font-bold text-[#1A1715] tabular-nums">+{pkg.guests} Guests</p>
-                        <p className="text-[10px] text-[#524C44] uppercase tracking-widest font-bold mt-1 tabular-nums">₱{pkg.price} PHP</p>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="space-y-4">
-                  <button
-                    onClick={handleMessageSuperAdmin}
-                    disabled={!selectedLimitPackage}
-                    className="w-full bg-[#C55221] hover:bg-[#9F3E16] text-white py-5 rounded-sm text-[10px] uppercase font-extrabold tracking-[0.2em] transition-all flex items-center justify-center gap-3 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-                  >
-                    Message SuperAdmin to Pay
-                  </button>
-                  <p className="text-[9px] text-[#524C44] text-center font-medium uppercase tracking-widest leading-loose">
-                    Payments are handled manually via Messenger.<br />Include your package choice in the message.
-                  </p>
-                </div>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+      {/* PURCHASE LIMIT MODAL (Server-Verified, Per-Event, Idempotent) */}
+      <CapacityUpgradeModal
+        isOpen={isPurchaseLimitModalOpen}
+        onClose={() => setIsPurchaseLimitModalOpen(false)}
+        weddingId={selectedCapacitySite?.id || websites[0]?.id}
+        coupleNames={selectedCapacitySite?.coupleNames || websites[0]?.coupleNames}
+        userEmail={user?.email}
+      />
 
       {/* CART MODAL */}
       <AnimatePresence>
@@ -2882,24 +2863,41 @@ export function Dashboard() {
 
               <div className="space-y-4 max-h-[60vh] overflow-y-auto">
                 {paymentHistory.sort((a,b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).map(p => (
-                  <div key={p.id} className="p-4 border border-[#D6D0C4] rounded-sm flex items-center justify-between">
+                  <div key={p.id} className="p-4 border border-[#D6D0C4] rounded-sm flex items-center justify-between gap-3">
                     <div>
-                      <p className="text-sm font-bold text-[#1A1715]">{p.type === 'plan_upgrade' ? `Plan: ${p.plan?.toUpperCase() || 'Upgrade'}` : 'Extra Website'}</p>
-                      <p className="text-[10px] text-[#524C44] font-bold uppercase tracking-widest mt-1 tabular-nums">₱{p.amount}</p>
+                      <p className="text-sm font-bold text-[#1A1715]">
+                        {p.type === 'capacity_package'
+                          ? `${p.targetPackageLabel || 'Capacity Add-On'}${p.coupleNames ? ` · ${p.coupleNames}` : ''}`
+                          : p.type === 'plan_upgrade'
+                          ? `Plan: ${p.plan?.toUpperCase() || 'Upgrade'}`
+                          : 'Extra Website'}
+                      </p>
+                      <p className="text-[10px] text-[#524C44] font-bold uppercase tracking-widest mt-1 tabular-nums">
+                        ₱{p.serverCalculatedAmount ?? p.amount}
+                        {p.type === 'capacity_package' && p.previousMaxPax && p.newMaxPax
+                          ? ` · Limit ${p.previousMaxPax} → ${p.newMaxPax}`
+                          : ''}
+                      </p>
                     </div>
-                    <span className={`px-2 py-1 text-[9px] rounded-full uppercase tracking-wider font-bold ${
-                      p.status === 'approved' ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-[#C55221]'
-                    }`}>
-                      {p.status || 'Pending'}
-                    </span>
-                    {(!p.status || p.status === 'pending') && (
-                      <button 
-                        onClick={() => handleCancelOrder(p)}
-                        className="ml-3 text-[10px] text-[#C55221] font-bold hover:underline cursor-pointer"
-                      >
-                        Cancel
-                      </button>
-                    )}
+                    <div className="flex items-center shrink-0">
+                      <span className={`px-2 py-1 text-[9px] rounded-sm uppercase tracking-wider font-bold ${
+                        p.status === 'approved' || p.status === 'success'
+                          ? 'bg-emerald-50 text-emerald-700'
+                          : p.status === 'pending' || !p.status
+                          ? 'bg-amber-50 text-amber-800'
+                          : 'bg-red-50 text-[#C55221]'
+                      }`}>
+                        {p.status || 'Pending'}
+                      </span>
+                      {(!p.status || p.status === 'pending') && (
+                        <button 
+                          onClick={() => handleCancelOrder(p)}
+                          className="ml-3 text-[10px] text-[#C55221] font-bold hover:underline cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      )}
+                    </div>
                   </div>
                 ))}
                 {paymentHistory.length === 0 && (

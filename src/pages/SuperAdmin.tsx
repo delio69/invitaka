@@ -38,12 +38,15 @@ import {
   ArrowRight,
   Copy,
   ImageIcon,
+  ShieldCheck,
+  History,
+  RefreshCw,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { WeddingSite } from '@/types';
 import { isSuperAdminOrOwner, UserProfile, SUPERADMIN_UIDS } from '@/lib/userProfile';
 import { ImageUploadInput } from '@/components/ImageUploadInput';
-import { getUserMaxPax, getUserMaxWebsites, getPlanLimit, Plan, bootstrapPlans } from '@/lib/limits';
+import { getUserMaxPax, getEventMaxPax, getUserMaxWebsites, getPlanLimit, Plan, bootstrapPlans } from '@/lib/limits';
 
 import { AdminSidebar } from '@/components/admin/AdminSidebar';
 import { AdminTopNav } from '@/components/admin/AdminTopNav';
@@ -122,10 +125,10 @@ export function SuperAdmin() {
 
   // Dynamic pricing settings
   const [weddingPrice, setWeddingPrice] = useState<number>(750);
-  const [price10Guests, setPrice10Guests] = useState<number>(50);
-  const [price20Guests, setPrice20Guests] = useState<number>(100);
-  const [price50Guests, setPrice50Guests] = useState<number>(150);
-  const [price100Guests, setPrice100Guests] = useState<number>(250);
+  const [price10Guests, setPrice10Guests] = useState<number>(80);
+  const [price20Guests, setPrice20Guests] = useState<number>(150);
+  const [price50Guests, setPrice50Guests] = useState<number>(300);
+  const [price100Guests, setPrice100Guests] = useState<number>(500);
 
   // Pricing tiers: strictly Free (stored as basic for backwards compatibility) & Standard
   const [pricingTiers, setPricingTiers] = useState<{
@@ -150,6 +153,9 @@ export function SuperAdmin() {
   const [websitePurchases, setWebsitePurchases] = useState<any[]>([]);
   const [payments, setPayments] = useState<any[]>([]);
   const [purchasesLoading, setPurchasesLoading] = useState(true);
+  const [capacityOrders, setCapacityOrders] = useState<any[]>([]);
+  const [capacityTransactions, setCapacityTransactions] = useState<any[]>([]);
+  const [capacityLoading, setCapacityLoading] = useState(false);
 
   // Navigation & filters
   const [activeViewTab, setActiveViewTab] = useState<AdminTab>(() => {
@@ -176,7 +182,16 @@ export function SuperAdmin() {
   const [editingMaxWebsitesValue, setEditingMaxWebsitesValue] = useState<number>(1);
 
   // Orders tab controls
+  const [ordersSubTab, setOrdersSubTab] = useState<'capacity' | 'legacy' | 'ledger'>('capacity');
   const [orderStatusFilter, setOrderStatusFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
+  const [capacityStatusFilter, setCapacityStatusFilter] = useState<'all' | 'pending' | 'approved' | 'rejected' | 'cancelled'>('all');
+  const [orderActionModal, setOrderActionModal] = useState<{
+    mode: 'approve' | 'reject';
+    kind: 'capacity' | 'legacy';
+    order: any;
+  } | null>(null);
+  const [orderActionNote, setOrderActionNote] = useState('');
+  const [isProcessingOrderAction, setIsProcessingOrderAction] = useState(false);
 
   // Plans tab controls
   const [newPlanId, setNewPlanId] = useState('');
@@ -242,7 +257,7 @@ export function SuperAdmin() {
     [user]
   );
 
-  // Auth verification
+  // Auth verification — strictly verifies /admins/{uid} (never trusts users/{uid}.role)
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (u) => {
       if (!u) {
@@ -253,21 +268,19 @@ export function SuperAdmin() {
 
       if (isSuperAdminOrOwner(null, u.uid)) {
         setIsSuperAdminState(true);
+        setAuthValidating(false);
+        return;
       }
 
       try {
-        const userDocSnap = await getDoc(doc(db, 'users', u.uid));
-        if (userDocSnap.exists()) {
-          const profile = userDocSnap.data() as UserProfile;
-          if (profile.role === 'superadmin' || isSuperAdminOrOwner(null, u.uid)) {
+        const adminDocSnap = await getDoc(doc(db, 'admins', u.uid));
+        if (adminDocSnap.exists()) {
+          const adminData = adminDocSnap.data();
+          if (adminData?.role === 'superadmin' || adminData?.role === 'owner') {
             setIsSuperAdminState(true);
             setAuthValidating(false);
             return;
           }
-        } else if (isSuperAdminOrOwner(null, u.uid)) {
-          setIsSuperAdminState(true);
-          setAuthValidating(false);
-          return;
         }
         setIsSuperAdminState(false);
         setAuthValidating(false);
@@ -280,6 +293,37 @@ export function SuperAdmin() {
 
     return () => unsub();
   }, [navigate]);
+
+  const fetchCapacityAdminData = useCallback(async () => {
+    if (!user || !isSuperAdminState) return;
+    setCapacityLoading(true);
+    try {
+      const token = await user.getIdToken();
+      const headers = { Authorization: `Bearer ${token}` };
+      const [ordersRes, txRes] = await Promise.all([
+        fetch('/api/admin/capacity/orders', { headers }),
+        fetch('/api/admin/capacity/transactions', { headers }),
+      ]);
+      if (ordersRes.ok) {
+        const ordersData = await ordersRes.json();
+        setCapacityOrders(Array.isArray(ordersData.orders) ? ordersData.orders : []);
+      }
+      if (txRes.ok) {
+        const txData = await txRes.json();
+        setCapacityTransactions(Array.isArray(txData.transactions) ? txData.transactions : []);
+      }
+    } catch (err) {
+      console.error('Failed to load capacity orders/ledger:', err);
+    } finally {
+      setCapacityLoading(false);
+    }
+  }, [user, isSuperAdminState]);
+
+  useEffect(() => {
+    if (user && isSuperAdminState) {
+      fetchCapacityAdminData();
+    }
+  }, [user, isSuperAdminState, fetchCapacityAdminData]);
 
   // Firestore listeners
   useEffect(() => {
@@ -778,64 +822,78 @@ export function SuperAdmin() {
     setUserToDelete(null);
   };
 
-  const handleApprovePurchase = async (purchase: any) => {
+  const openOrderActionModal = (kind: 'capacity' | 'legacy', mode: 'approve' | 'reject', order: any) => {
+    setOrderActionNote('');
+    setOrderActionModal({ kind, mode, order });
+  };
+
+  const handleConfirmOrderAction = async () => {
+    if (!orderActionModal || !user) return;
+    const { kind, mode, order } = orderActionModal;
+    const trimmedNote = orderActionNote.trim();
+
+    if (mode === 'reject' && trimmedNote.length < 2) {
+      showToast('Please enter a brief reason for rejecting this order.', 'error');
+      return;
+    }
+
+    setIsProcessingOrderAction(true);
     try {
-      const userRef = doc(db, 'users', purchase.userId);
-      const userSnap = await getDoc(userRef);
-
-      if (userSnap.exists()) {
-        const userData = userSnap.data();
-        const updateData: any = {};
-
-        if (purchase.type === 'payment') {
-          const targetTier = normalizeTier(purchase.plan || 'standard');
-          const targetPlan = getPlanLimit(targetTier, plans);
-          updateData.role = targetTier;
-          updateData.planId = targetTier;
-          updateData.maxPax = targetPlan.maxPax;
-        } else {
-          const currentMax = userData.maxWebsites || 1;
-          updateData.maxWebsites = currentMax + 1;
-        }
-        await updateDoc(userRef, updateData);
+      const token = await user.getIdToken();
+      let endpoint = '';
+      if (kind === 'capacity') {
+        endpoint = `/api/admin/capacity/orders/${encodeURIComponent(order.id)}/${mode}`;
       } else {
-        const targetTier: ActiveTier =
-          purchase.type === 'payment' ? normalizeTier(purchase.plan || 'standard') : 'free';
-        const targetPlan = getPlanLimit(targetTier, plans);
-        await setDoc(
-          userRef,
-          {
-            uid: purchase.userId,
-            email: purchase.userEmail,
-            role: targetTier,
-            planId: targetTier,
-            maxPax: targetPlan.maxPax,
-            maxWebsites: purchase.type === 'payment' ? targetPlan.maxWebsites : 2,
-            createdAt: new Date().toISOString(),
-          },
-          { merge: true }
+        const coll = order.type === 'payment' ? 'payments' : 'website_purchases';
+        endpoint = `/api/admin/legacy-orders/${coll}/${encodeURIComponent(order.id)}/${mode}`;
+      }
+
+      const payload =
+        mode === 'approve'
+          ? trimmedNote
+            ? { verificationNote: trimmedNote }
+            : {}
+          : { reason: trimmedNote };
+
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(payload),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data.error || `Failed to ${mode} order.`, 'error');
+        return;
+      }
+
+      if (kind === 'capacity') {
+        if (mode === 'approve') {
+          showToast(
+            `Approved! Event limit updated ${data.previousMaxPax} → ${data.newMaxPax} guests.`
+          );
+        } else {
+          showToast('Capacity order rejected and recorded in audit ledger.');
+        }
+      } else {
+        showToast(
+          mode === 'approve'
+            ? 'Order approved atomically and account updated.'
+            : 'Order marked as rejected.'
         );
       }
 
-      await updateDoc(
-        doc(db, purchase.type === 'payment' ? 'payments' : 'website_purchases', purchase.id),
-        { status: 'approved' }
-      );
-      showToast('Order approved and account updated.');
+      setOrderActionModal(null);
+      setOrderActionNote('');
+      await fetchCapacityAdminData();
     } catch (err: any) {
-      console.error('Failed to approve purchase:', err);
-      showToast(`Failed to approve order: ${err.message || err}`, 'error');
-    }
-  };
-
-  const handleRejectPurchase = async (purchase: any) => {
-    try {
-      const collectionName = purchase.type === 'payment' ? 'payments' : 'website_purchases';
-      await updateDoc(doc(db, collectionName, purchase.id), { status: 'rejected' });
-      showToast('Order marked as rejected.');
-    } catch (err: any) {
-      console.error('Failed to reject purchase:', err);
-      showToast('Failed to reject order.', 'error');
+      console.error(`Failed to ${mode} order:`, err);
+      showToast(err?.message || `Failed to ${mode} order.`, 'error');
+    } finally {
+      setIsProcessingOrderAction(false);
     }
   };
 
@@ -854,6 +912,23 @@ export function SuperAdmin() {
 
   const handleSaveSettings = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+
+    const p10 = Number(price10Guests);
+    const p20 = Number(price20Guests);
+    const p50 = Number(price50Guests);
+    const p100 = Number(price100Guests);
+    const wPrice = Number(weddingPrice);
+    if (
+      ![p10, p20, p50, p100, wPrice].every((n) => Number.isFinite(n) && n >= 0) ||
+      !(p10 <= p20 && p20 <= p50 && p50 <= p100)
+    ) {
+      showToast(
+        'Capacity package prices must be non-negative and ascending (+10 ≤ +20 ≤ +50 ≤ +100).',
+        'error'
+      );
+      return;
+    }
+
     setIsSavingConfig(true);
     try {
       await setDoc(
@@ -861,11 +936,11 @@ export function SuperAdmin() {
         {
           gcashQrCodeUrl: gcashQrUrl,
           gcashAccountHolder: gcashAccountName,
-          weddingPrice: Number(weddingPrice),
-          price10Guests: Number(price10Guests),
-          price20Guests: Number(price20Guests),
-          price50Guests: Number(price50Guests),
-          price100Guests: Number(price100Guests),
+          weddingPrice: wPrice,
+          price10Guests: p10,
+          price20Guests: p20,
+          price50Guests: p50,
+          price100Guests: p100,
           cloudinaryCloudName,
           cloudinaryUploadPreset,
           globalMediaLibraryVisible,
@@ -940,18 +1015,27 @@ export function SuperAdmin() {
     [websitePurchases, payments]
   );
 
-  const pendingOrdersCount = useMemo(
+  const pendingCapacityCount = useMemo(
+    () => capacityOrders.filter((o) => o.status === 'pending').length,
+    [capacityOrders]
+  );
+
+  const pendingLegacyCount = useMemo(
     () => allOrders.filter((o) => o.status === 'pending').length,
     [allOrders]
   );
 
-  const approvedRevenue = useMemo(
-    () =>
-      allOrders
-        .filter((o) => o.status === 'approved' || o.status === 'success')
-        .reduce((sum, o) => sum + computeOrderPricing(o).finalPrice, 0),
-    [allOrders, computeOrderPricing]
-  );
+  const pendingOrdersCount = pendingCapacityCount + pendingLegacyCount;
+
+  const approvedRevenue = useMemo(() => {
+    const legacyRev = allOrders
+      .filter((o) => o.status === 'approved' || o.status === 'success')
+      .reduce((sum, o) => sum + computeOrderPricing(o).finalPrice, 0);
+    const capRev = capacityOrders
+      .filter((o) => o.status === 'approved')
+      .reduce((sum, o) => sum + (Number(o.serverCalculatedAmount) || 0), 0);
+    return legacyRev + capRev;
+  }, [allOrders, capacityOrders, computeOrderPricing]);
 
   const freeUsersCount = useMemo(
     () => users.filter((u) => normalizeTier(u.planId || u.role) === 'free').length,
@@ -1056,6 +1140,39 @@ export function SuperAdmin() {
       );
     });
   }, [allOrders, orderStatusFilter, searchQuery]);
+
+  const filteredCapacityOrders = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return capacityOrders.filter((item) => {
+      if (capacityStatusFilter !== 'all' && (item.status || 'pending') !== capacityStatusFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        (item.userEmail || '').toLowerCase().includes(q) ||
+        (item.userName || '').toLowerCase().includes(q) ||
+        (item.userId || '').toLowerCase().includes(q) ||
+        (item.coupleNames || '').toLowerCase().includes(q) ||
+        (item.weddingId || '').toLowerCase().includes(q) ||
+        (item.referenceNo || '').toLowerCase().includes(q) ||
+        (item.targetPackageLabel || '').toLowerCase().includes(q)
+      );
+    });
+  }, [capacityOrders, capacityStatusFilter, searchQuery]);
+
+  const filteredLedgerEntries = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return capacityTransactions;
+    return capacityTransactions.filter((entry) =>
+      (entry.userEmail || '').toLowerCase().includes(q) ||
+      (entry.coupleNames || '').toLowerCase().includes(q) ||
+      (entry.weddingId || '').toLowerCase().includes(q) ||
+      (entry.actorEmail || '').toLowerCase().includes(q) ||
+      (entry.referenceNo || '').toLowerCase().includes(q) ||
+      (entry.type || '').toLowerCase().includes(q) ||
+      (entry.note || '').toLowerCase().includes(q)
+    );
+  }, [capacityTransactions, searchQuery]);
 
   // Display plans aligned strictly to active model (hide legacy 'premium' plan only if 0 users assigned)
   const visiblePlans = useMemo(() => {
@@ -1799,7 +1916,7 @@ export function SuperAdmin() {
                   {filteredSitesToRender.map((site) => {
                     const ownerProfile = users.find((u) => u.uid === site.ownerId);
                     const resolvedMaxPax = ownerProfile
-                      ? getUserMaxPax(ownerProfile, plans)
+                      ? getEventMaxPax(ownerProfile, site, plans)
                       : (site as any).maxPax ?? 30;
                     return (
                       <WeddingCard
@@ -1835,7 +1952,7 @@ export function SuperAdmin() {
                         {filteredSitesToRender.map((site) => {
                           const siteRsvps = rsvps.filter((r) => r.weddingId === site.id);
                           const ownerProfile = users.find((u) => u.uid === site.ownerId);
-                          const maxPax = ownerProfile ? getUserMaxPax(ownerProfile, plans) : (site as any).maxPax ?? 30;
+                          const maxPax = ownerProfile ? getEventMaxPax(ownerProfile, site, plans) : (site as any).maxPax ?? 30;
                           const isFeatured = featuredSiteIds.includes(site.id);
 
                           return (
@@ -1939,192 +2056,528 @@ export function SuperAdmin() {
           {/* ORDERS */}
           {activeViewTab === 'purchases' && (
             <div className="space-y-6">
-              <div>
-                <h1 className="font-display-impeccable text-2xl md:text-3xl font-bold tracking-tight text-[#1A1715]">
-                  Orders
-                </h1>
-                <p className="text-sm text-[#524C44] mt-1">
-                  Review payment proofs and approve Standard upgrades or additional website slots.
-                </p>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <h1 className="font-display-impeccable text-2xl md:text-3xl font-bold tracking-tight text-[#1A1715]">
+                    Orders & Payment Verification
+                  </h1>
+                  <p className="text-sm text-[#524C44] mt-1">
+                    Verify payment proofs atomically for guest capacity packages, Standard upgrades, and extra website slots.
+                  </p>
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={fetchCapacityAdminData}
+                  disabled={capacityLoading}
+                  className="border-[#D6D0C4] bg-[#FFFEFB] text-[#1A1715] hover:bg-[#EFECE5] rounded-md h-9 px-3.5 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer self-start sm:self-auto"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${capacityLoading ? 'animate-spin' : ''}`} />
+                  Refresh Ledger
+                </Button>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div className="bg-[#FFFEFB] border border-[#D6D0C4] rounded-lg p-5">
                   <span className="text-xs font-medium text-[#524C44]">Total Orders</span>
                   <div className="font-display-impeccable text-2xl font-bold text-[#1A1715] mt-1 tabular-nums">
-                    {allOrders.length}
+                    {capacityOrders.length + allOrders.length}
                   </div>
                 </div>
                 <div className={`bg-[#FFFEFB] border rounded-lg p-5 ${pendingOrdersCount > 0 ? 'border-[#C55221]' : 'border-[#D6D0C4]'}`}>
-                  <span className="text-xs font-medium text-[#524C44]">Pending Review</span>
+                  <span className="text-xs font-medium text-[#524C44]">Pending Verification</span>
                   <div className="font-display-impeccable text-2xl font-bold text-[#1A1715] mt-1 tabular-nums">
                     {pendingOrdersCount}
                   </div>
+                  <p className="text-[11px] text-[#524C44] mt-0.5 tabular-nums">
+                    {pendingCapacityCount} capacity · {pendingLegacyCount} plan/slot
+                  </p>
                 </div>
                 <div className="bg-[#FFFEFB] border border-[#D6D0C4] rounded-lg p-5">
-                  <span className="text-xs font-medium text-[#524C44]">Approved Revenue</span>
+                  <span className="text-xs font-medium text-[#524C44]">Verified Revenue</span>
                   <div className="font-display-impeccable text-2xl font-bold text-[#1A1715] mt-1 tabular-nums">
                     ₱{approvedRevenue.toLocaleString()}
                   </div>
                 </div>
               </div>
 
-              <div className="inline-flex items-center p-1 bg-[#EFECE5] rounded-md border border-[#D6D0C4]">
-                {([
-                  { id: 'all', label: `All (${allOrders.length})` },
-                  { id: 'pending', label: `Pending (${pendingOrdersCount})` },
-                  { id: 'approved', label: 'Approved' },
-                  { id: 'rejected', label: 'Rejected' },
-                ] as const).map((opt) => (
-                  <button
-                    key={opt.id}
-                    onClick={() => setOrderStatusFilter(opt.id)}
-                    className={`px-3 py-1.5 text-xs font-medium rounded-sm transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
-                      orderStatusFilter === opt.id
-                        ? 'bg-[#FFFEFB] text-[#1A1715] shadow-2xs'
-                        : 'text-[#524C44] hover:text-[#1A1715]'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
+              {/* Orders sub-tab switcher */}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="inline-flex items-center p-1 bg-[#EFECE5] rounded-md border border-[#D6D0C4]">
+                  {([
+                    { id: 'capacity', label: `Guest Capacity (${pendingCapacityCount} pending)` },
+                    { id: 'legacy', label: `Plan & Slot (${pendingLegacyCount} pending)` },
+                    { id: 'ledger', label: `Transaction History (${capacityTransactions.length})` },
+                  ] as const).map((tab) => (
+                    <button
+                      key={tab.id}
+                      onClick={() => setOrdersSubTab(tab.id)}
+                      className={`px-3 py-1.5 text-xs font-medium rounded-sm transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
+                        ordersSubTab === tab.id
+                          ? 'bg-[#FFFEFB] text-[#1A1715] shadow-2xs'
+                          : 'text-[#524C44] hover:text-[#1A1715]'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+
+                {ordersSubTab === 'capacity' && (
+                  <div className="inline-flex items-center p-1 bg-[#EFECE5] rounded-md border border-[#D6D0C4]">
+                    {([
+                      { id: 'all', label: `All (${capacityOrders.length})` },
+                      { id: 'pending', label: `Pending (${pendingCapacityCount})` },
+                      { id: 'approved', label: 'Approved' },
+                      { id: 'rejected', label: 'Rejected' },
+                      { id: 'cancelled', label: 'Cancelled' },
+                    ] as const).map((opt) => (
+                      <button
+                        key={opt.id}
+                        onClick={() => setCapacityStatusFilter(opt.id)}
+                        className={`px-2.5 py-1 text-xs font-medium rounded-sm transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
+                          capacityStatusFilter === opt.id
+                            ? 'bg-[#FFFEFB] text-[#1A1715] shadow-2xs'
+                            : 'text-[#524C44] hover:text-[#1A1715]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {ordersSubTab === 'legacy' && (
+                  <div className="inline-flex items-center p-1 bg-[#EFECE5] rounded-md border border-[#D6D0C4]">
+                    {([
+                      { id: 'all', label: `All (${allOrders.length})` },
+                      { id: 'pending', label: `Pending (${pendingLegacyCount})` },
+                      { id: 'approved', label: 'Approved' },
+                      { id: 'rejected', label: 'Rejected' },
+                    ] as const).map((opt) => (
+                      <button
+                        key={opt.id}
+                        onClick={() => setOrderStatusFilter(opt.id)}
+                        className={`px-2.5 py-1 text-xs font-medium rounded-sm transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
+                          orderStatusFilter === opt.id
+                            ? 'bg-[#FFFEFB] text-[#1A1715] shadow-2xs'
+                            : 'text-[#524C44] hover:text-[#1A1715]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
 
-              <div className="bg-[#FFFEFB] border border-[#D6D0C4] rounded-lg overflow-hidden">
-                <div className="overflow-x-auto">
-                  {purchasesLoading ? (
-                    <div className="p-12 text-center">
-                      <Loader2 className="w-6 h-6 animate-spin mx-auto text-[#C55221]" />
-                    </div>
-                  ) : filteredOrders.length === 0 ? (
-                    <div className="p-14 text-center text-sm text-[#524C44]">
-                      No orders found for this filter.
-                    </div>
-                  ) : (
-                    <table className="w-full text-left">
-                      <thead>
-                        <tr className="bg-[#F8F6F1] border-b border-[#D6D0C4] text-[11px] font-medium text-[#524C44]">
-                          <th className="px-6 py-3">Customer</th>
-                          <th className="px-4 py-3">Item</th>
-                          <th className="px-4 py-3">Amount</th>
-                          <th className="px-4 py-3">Reference</th>
-                          <th className="px-4 py-3">Receipt</th>
-                          <th className="px-4 py-3">Status</th>
-                          <th className="px-6 py-3 text-right">Actions</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-[#D6D0C4] text-xs">
-                        {filteredOrders.map((item) => {
-                          const isPending = (item.status || 'pending') === 'pending';
-                          const isApproved = item.status === 'approved' || item.status === 'success';
-                          const receiptUrl =
-                            item.screenshotUrl ||
-                            item.gcashScreenshot ||
-                            item.paymentScreenshot ||
-                            item.proofOfPayment ||
-                            item.paymentProofUrl;
-                          const pricing = computeOrderPricing(item);
-                          const itemLabel =
-                            item.type === 'payment'
-                              ? `${getTierLabel(normalizeTier(item.plan || 'standard'))} Upgrade`
-                              : 'Extra Website Slot';
+              {/* GUEST CAPACITY ORDERS TABLE */}
+              {ordersSubTab === 'capacity' && (
+                <div className="bg-[#FFFEFB] border border-[#D6D0C4] rounded-lg overflow-hidden">
+                  <div className="overflow-x-auto">
+                    {capacityLoading ? (
+                      <div className="p-12 text-center">
+                        <Loader2 className="w-6 h-6 animate-spin mx-auto text-[#C55221]" />
+                      </div>
+                    ) : filteredCapacityOrders.length === 0 ? (
+                      <div className="p-14 text-center text-sm text-[#524C44]">
+                        No guest capacity package orders found for this filter.
+                      </div>
+                    ) : (
+                      <table className="w-full text-left">
+                        <thead>
+                          <tr className="bg-[#F8F6F1] border-b border-[#D6D0C4] text-[11px] font-medium text-[#524C44]">
+                            <th className="px-5 py-3">Customer & Event</th>
+                            <th className="px-4 py-3">Package Transition</th>
+                            <th className="px-4 py-3">Limit Change</th>
+                            <th className="px-4 py-3">Amount Due</th>
+                            <th className="px-4 py-3">Payment Proof</th>
+                            <th className="px-4 py-3">Status & Audit</th>
+                            <th className="px-5 py-3 text-right">Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[#D6D0C4] text-xs">
+                          {filteredCapacityOrders.map((order) => {
+                            const isPending = order.status === 'pending';
+                            const isApproved = order.status === 'approved';
+                            const isRejected = order.status === 'rejected';
+                            const prevPkgText =
+                              order.previousPackageId && order.previousPackageGuests > 0
+                                ? `+${order.previousPackageGuests}`
+                                : 'None';
+                            const targetPkgText = order.targetPackageLabel || `+${order.targetPackageGuests || 0} Guests`;
 
-                          return (
-                            <tr key={item.id} className="hover:bg-[#F8F6F1] transition-colors">
-                              <td className="px-6 py-3.5">
-                                <p className="font-medium text-[#1A1715]">
-                                  {item.userEmail || item.userName || 'Unknown user'}
-                                </p>
-                                <p className="text-[11px] text-[#524C44] font-mono truncate max-w-[180px]">
-                                  {item.userId || '—'}
-                                </p>
-                              </td>
-                              <td className="px-4 py-3.5 font-medium text-[#1A1715] whitespace-nowrap">
-                                {itemLabel}
-                              </td>
-                              <td className="px-4 py-3.5 whitespace-nowrap">
-                                <div className="font-mono tabular-nums flex items-center gap-1.5">
-                                  <span className="font-semibold text-[#1A1715]">
-                                    ₱{pricing.finalPrice.toLocaleString()}
-                                  </span>
-                                  {pricing.isDiscounted && (
-                                    <span className="text-[#524C44]/70 line-through text-[11px]">
-                                      ₱{pricing.originalPrice.toLocaleString()}
+                            return (
+                              <tr key={order.id} className="hover:bg-[#F8F6F1] transition-colors align-top">
+                                <td className="px-5 py-3.5">
+                                  <p className="font-medium text-[#1A1715]">
+                                    {order.userEmail || order.userName || 'Unknown user'}
+                                  </p>
+                                  <p className="text-[11px] text-[#524C44] mt-0.5 font-medium">
+                                    Event: {order.coupleNames || order.weddingId}
+                                  </p>
+                                  <p className="text-[10px] text-[#524C44]/80 font-mono truncate max-w-[200px]">
+                                    {order.weddingId}
+                                  </p>
+                                </td>
+                                <td className="px-4 py-3.5 whitespace-nowrap">
+                                  <div className="font-medium text-[#1A1715]">
+                                    {prevPkgText} → {targetPkgText}
+                                  </div>
+                                  {order.isUpgrade && (
+                                    <span className="text-[10px] text-[#C55221] font-medium">
+                                      Upgrade difference billed
                                     </span>
                                   )}
-                                </div>
-                                {item.promoCode && (
-                                  <span className="text-[11px] text-emerald-700 font-mono">
-                                    {item.promoCode.toUpperCase()}
-                                  </span>
-                                )}
-                              </td>
-                              <td className="px-4 py-3.5 font-mono text-[#524C44] tabular-nums whitespace-nowrap">
-                                {item.refNo || item.referenceCode || item.referenceNo || '—'}
-                              </td>
-                              <td className="px-4 py-3.5 whitespace-nowrap">
-                                {receiptUrl ? (
-                                  <button
-                                    onClick={() => setReceiptToPreview(receiptUrl)}
-                                    className="text-[#C55221] hover:underline font-medium inline-flex items-center gap-1 cursor-pointer"
+                                  <div className="text-[10px] text-[#524C44] mt-0.5 capitalize">
+                                    via {order.paymentMethod || 'gcash'}
+                                  </div>
+                                </td>
+                                <td className="px-4 py-3.5 font-mono tabular-nums whitespace-nowrap">
+                                  <span className="text-[#524C44]">{order.previousMaxPax}</span>
+                                  <span className="mx-1 text-[#524C44]/60">→</span>
+                                  <span className="font-semibold text-[#1A1715]">{order.newMaxPax}</span>
+                                  <div className="text-[10px] text-[#524C44]">
+                                    Base {order.baseMaxPax}
+                                  </div>
+                                </td>
+                                <td className="px-4 py-3.5 whitespace-nowrap">
+                                  <div className="font-mono tabular-nums font-semibold text-[#1A1715]">
+                                    ₱{Number(order.serverCalculatedAmount || 0).toLocaleString()}
+                                  </div>
+                                  {order.isUpgrade && (
+                                    <div className="text-[10px] text-[#524C44] font-mono tabular-nums">
+                                      ₱{order.targetPackageFullPrice} − ₱{order.previousPricePaid}
+                                    </div>
+                                  )}
+                                </td>
+                                <td className="px-4 py-3.5 whitespace-nowrap">
+                                  <div className="font-mono text-[#1A1715] text-[11px]">
+                                    {order.referenceNo || 'No ref yet'}
+                                  </div>
+                                  {order.paymentProofUrl ? (
+                                    <button
+                                      onClick={() => setReceiptToPreview(order.paymentProofUrl)}
+                                      className="text-[#C55221] hover:underline font-medium inline-flex items-center gap-1 mt-0.5 cursor-pointer"
+                                    >
+                                      View Receipt <ExternalLink className="w-3 h-3" />
+                                    </button>
+                                  ) : (
+                                    <span className="text-[10px] text-[#524C44]">No screenshot</span>
+                                  )}
+                                </td>
+                                <td className="px-4 py-3.5">
+                                  <span
+                                    className={`font-medium ${
+                                      isApproved
+                                        ? 'text-emerald-700'
+                                        : isPending
+                                        ? 'text-amber-700'
+                                        : isRejected
+                                        ? 'text-red-700'
+                                        : 'text-[#524C44]'
+                                    }`}
                                   >
-                                    View <ExternalLink className="w-3 h-3" />
-                                  </button>
-                                ) : (
-                                  <span className="text-[#524C44]">None</span>
-                                )}
-                              </td>
-                              <td className="px-4 py-3.5 whitespace-nowrap font-medium">
-                                <span
-                                  className={
-                                    isApproved
-                                      ? 'text-emerald-700'
+                                    {isApproved
+                                      ? 'Approved'
                                       : isPending
-                                      ? 'text-amber-700'
-                                      : 'text-red-700'
-                                  }
-                                >
-                                  {isApproved ? 'Approved' : isPending ? 'Pending' : 'Rejected'}
-                                </span>
-                              </td>
-                              <td className="px-6 py-3.5 text-right whitespace-nowrap">
-                                <div className="inline-flex items-center gap-1.5">
-                                  {isPending && (
-                                    <>
+                                      ? 'Pending Verification'
+                                      : isRejected
+                                      ? 'Rejected'
+                                      : 'Cancelled'}
+                                  </span>
+                                  {order.approvedByEmail && (
+                                    <div className="text-[10px] text-[#524C44] mt-0.5">
+                                      By {order.approvedByEmail}
+                                      {order.approvedAt && (
+                                        <div>{new Date(order.approvedAt).toLocaleString()}</div>
+                                      )}
+                                    </div>
+                                  )}
+                                  {order.rejectedByEmail && (
+                                    <div className="text-[10px] text-red-700/90 mt-0.5 max-w-[200px]">
+                                      By {order.rejectedByEmail}
+                                      {order.rejectionReason && (
+                                        <div className="italic">"{order.rejectionReason}"</div>
+                                      )}
+                                    </div>
+                                  )}
+                                  {order.createdAt && !order.approvedByEmail && !order.rejectedByEmail && (
+                                    <div className="text-[10px] text-[#524C44] mt-0.5">
+                                      {new Date(order.createdAt).toLocaleString()}
+                                    </div>
+                                  )}
+                                </td>
+                                <td className="px-5 py-3.5 text-right whitespace-nowrap">
+                                  {isPending ? (
+                                    <div className="inline-flex items-center gap-1.5">
                                       <Button
                                         size="sm"
-                                        onClick={() => handleApprovePurchase(item)}
+                                        onClick={() => openOrderActionModal('capacity', 'approve', order)}
                                         className="bg-emerald-700 hover:bg-emerald-800 text-white h-8 px-3 text-xs font-medium rounded-md cursor-pointer"
                                       >
-                                        Approve
+                                        Verify & Approve
                                       </Button>
                                       <Button
                                         size="sm"
                                         variant="outline"
-                                        onClick={() => handleRejectPurchase(item)}
+                                        onClick={() => openOrderActionModal('capacity', 'reject', order)}
                                         className="border-[#D6D0C4] bg-[#FFFEFB] text-red-700 hover:bg-red-50 h-8 px-3 text-xs font-medium rounded-md cursor-pointer"
                                       >
                                         Reject
                                       </Button>
-                                    </>
+                                    </div>
+                                  ) : (
+                                    <span className="text-[11px] text-[#524C44]">Locked</span>
                                   )}
-                                  <button
-                                    onClick={() => setPurchaseToDelete(item)}
-                                    className="p-1.5 text-[#524C44] hover:text-red-700 hover:bg-red-50 rounded-md cursor-pointer"
-                                    title="Delete order"
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* PLAN & EXTRA WEBSITE SLOT ORDERS TABLE */}
+              {ordersSubTab === 'legacy' && (
+                <div className="bg-[#FFFEFB] border border-[#D6D0C4] rounded-lg overflow-hidden">
+                  <div className="overflow-x-auto">
+                    {purchasesLoading ? (
+                      <div className="p-12 text-center">
+                        <Loader2 className="w-6 h-6 animate-spin mx-auto text-[#C55221]" />
+                      </div>
+                    ) : filteredOrders.length === 0 ? (
+                      <div className="p-14 text-center text-sm text-[#524C44]">
+                        No plan or slot orders found for this filter.
+                      </div>
+                    ) : (
+                      <table className="w-full text-left">
+                        <thead>
+                          <tr className="bg-[#F8F6F1] border-b border-[#D6D0C4] text-[11px] font-medium text-[#524C44]">
+                            <th className="px-6 py-3">Customer</th>
+                            <th className="px-4 py-3">Item</th>
+                            <th className="px-4 py-3">Amount</th>
+                            <th className="px-4 py-3">Reference</th>
+                            <th className="px-4 py-3">Receipt</th>
+                            <th className="px-4 py-3">Status & Audit</th>
+                            <th className="px-6 py-3 text-right">Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[#D6D0C4] text-xs">
+                          {filteredOrders.map((item) => {
+                            const isPending = (item.status || 'pending') === 'pending';
+                            const isApproved = item.status === 'approved' || item.status === 'success';
+                            const receiptUrl =
+                              item.screenshotUrl ||
+                              item.gcashScreenshot ||
+                              item.paymentScreenshot ||
+                              item.proofOfPayment ||
+                              item.paymentProofUrl;
+                            const pricing = computeOrderPricing(item);
+                            const itemLabel =
+                              item.type === 'payment'
+                                ? `${getTierLabel(normalizeTier(item.plan || 'standard'))} Upgrade`
+                                : 'Extra Website Slot';
+
+                            return (
+                              <tr key={item.id} className="hover:bg-[#F8F6F1] transition-colors align-top">
+                                <td className="px-6 py-3.5">
+                                  <p className="font-medium text-[#1A1715]">
+                                    {item.userEmail || item.userName || 'Unknown user'}
+                                  </p>
+                                  <p className="text-[11px] text-[#524C44] font-mono truncate max-w-[180px]">
+                                    {item.userId || '—'}
+                                  </p>
+                                </td>
+                                <td className="px-4 py-3.5 font-medium text-[#1A1715] whitespace-nowrap">
+                                  {itemLabel}
+                                </td>
+                                <td className="px-4 py-3.5 whitespace-nowrap">
+                                  <div className="font-mono tabular-nums flex items-center gap-1.5">
+                                    <span className="font-semibold text-[#1A1715]">
+                                      ₱{pricing.finalPrice.toLocaleString()}
+                                    </span>
+                                    {pricing.isDiscounted && (
+                                      <span className="text-[#524C44]/70 line-through text-[11px]">
+                                        ₱{pricing.originalPrice.toLocaleString()}
+                                      </span>
+                                    )}
+                                  </div>
+                                  {item.promoCode && (
+                                    <span className="text-[11px] text-emerald-700 font-mono">
+                                      {item.promoCode.toUpperCase()}
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="px-4 py-3.5 font-mono text-[#524C44] tabular-nums whitespace-nowrap">
+                                  {item.refNo || item.referenceCode || item.referenceNo || '—'}
+                                </td>
+                                <td className="px-4 py-3.5 whitespace-nowrap">
+                                  {receiptUrl ? (
+                                    <button
+                                      onClick={() => setReceiptToPreview(receiptUrl)}
+                                      className="text-[#C55221] hover:underline font-medium inline-flex items-center gap-1 cursor-pointer"
+                                    >
+                                      View <ExternalLink className="w-3 h-3" />
+                                    </button>
+                                  ) : (
+                                    <span className="text-[#524C44]">None</span>
+                                  )}
+                                </td>
+                                <td className="px-4 py-3.5">
+                                  <span
+                                    className={`font-medium ${
+                                      isApproved
+                                        ? 'text-emerald-700'
+                                        : isPending
+                                        ? 'text-amber-700'
+                                        : 'text-red-700'
+                                    }`}
                                   >
-                                    <Trash2 className="w-4 h-4" />
-                                  </button>
+                                    {isApproved ? 'Approved' : isPending ? 'Pending' : 'Rejected'}
+                                  </span>
+                                  {item.approvedByEmail && (
+                                    <div className="text-[10px] text-[#524C44] mt-0.5">
+                                      By {item.approvedByEmail}
+                                      {item.approvedAt && (
+                                        <div>{new Date(item.approvedAt).toLocaleString()}</div>
+                                      )}
+                                    </div>
+                                  )}
+                                  {item.rejectionReason && (
+                                    <div className="text-[10px] text-red-700/90 mt-0.5 italic">
+                                      "{item.rejectionReason}"
+                                    </div>
+                                  )}
+                                </td>
+                                <td className="px-6 py-3.5 text-right whitespace-nowrap">
+                                  <div className="inline-flex items-center gap-1.5">
+                                    {isPending && (
+                                      <>
+                                        <Button
+                                          size="sm"
+                                          onClick={() => openOrderActionModal('legacy', 'approve', item)}
+                                          className="bg-emerald-700 hover:bg-emerald-800 text-white h-8 px-3 text-xs font-medium rounded-md cursor-pointer"
+                                        >
+                                          Approve
+                                        </Button>
+                                        <Button
+                                          size="sm"
+                                          variant="outline"
+                                          onClick={() => openOrderActionModal('legacy', 'reject', item)}
+                                          className="border-[#D6D0C4] bg-[#FFFEFB] text-red-700 hover:bg-red-50 h-8 px-3 text-xs font-medium rounded-md cursor-pointer"
+                                        >
+                                          Reject
+                                        </Button>
+                                      </>
+                                    )}
+                                    <button
+                                      onClick={() => setPurchaseToDelete(item)}
+                                      className="p-1.5 text-[#524C44] hover:text-red-700 hover:bg-red-50 rounded-md cursor-pointer"
+                                      title="Delete order"
+                                    >
+                                      <Trash2 className="w-4 h-4" />
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* IMMUTABLE TRANSACTION HISTORY LEDGER */}
+              {ordersSubTab === 'ledger' && (
+                <div className="bg-[#FFFEFB] border border-[#D6D0C4] rounded-lg overflow-hidden">
+                  <div className="px-5 py-3.5 border-b border-[#D6D0C4] bg-[#F8F6F1] flex items-center gap-2 text-xs text-[#524C44]">
+                    <History className="w-3.5 h-3.5 text-[#C55221]" />
+                    Append-only server transaction log. Records cannot be edited or deleted from the client.
+                  </div>
+                  <div className="overflow-x-auto">
+                    {capacityLoading ? (
+                      <div className="p-12 text-center">
+                        <Loader2 className="w-6 h-6 animate-spin mx-auto text-[#C55221]" />
+                      </div>
+                    ) : filteredLedgerEntries.length === 0 ? (
+                      <div className="p-14 text-center text-sm text-[#524C44]">
+                        No transaction ledger entries recorded yet.
+                      </div>
+                    ) : (
+                      <table className="w-full text-left">
+                        <thead>
+                          <tr className="bg-[#F8F6F1] border-b border-[#D6D0C4] text-[11px] font-medium text-[#524C44]">
+                            <th className="px-5 py-3">Timestamp</th>
+                            <th className="px-4 py-3">Event Type</th>
+                            <th className="px-4 py-3">Customer / Wedding</th>
+                            <th className="px-4 py-3">Limit Delta</th>
+                            <th className="px-4 py-3">Amount</th>
+                            <th className="px-4 py-3">Reference</th>
+                            <th className="px-4 py-3">Performed By</th>
+                            <th className="px-5 py-3">Note</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[#D6D0C4] text-xs">
+                          {filteredLedgerEntries.map((entry) => (
+                            <tr key={entry.id} className="hover:bg-[#F8F6F1] transition-colors align-top">
+                              <td className="px-5 py-3 text-[11px] text-[#524C44] whitespace-nowrap font-mono">
+                                {entry.timestamp ? new Date(entry.timestamp).toLocaleString() : '—'}
+                              </td>
+                              <td className="px-4 py-3 whitespace-nowrap">
+                                <span
+                                  className={`font-mono text-[10px] font-semibold ${
+                                    String(entry.type).includes('APPROVED')
+                                      ? 'text-emerald-700'
+                                      : String(entry.type).includes('REJECTED') || String(entry.type).includes('CANCELLED')
+                                      ? 'text-red-700'
+                                      : 'text-[#C55221]'
+                                  }`}
+                                >
+                                  {entry.type}
+                                </span>
+                              </td>
+                              <td className="px-4 py-3">
+                                <div className="font-medium text-[#1A1715]">
+                                  {entry.coupleNames || entry.weddingId || 'Account-level'}
+                                </div>
+                                <div className="text-[11px] text-[#524C44]">
+                                  {entry.userEmail || entry.userId || '—'}
                                 </div>
                               </td>
+                              <td className="px-4 py-3 font-mono tabular-nums whitespace-nowrap">
+                                {entry.previousMaxPax !== undefined && entry.newMaxPax !== undefined
+                                  ? `${entry.previousMaxPax} → ${entry.newMaxPax}`
+                                  : '—'}
+                              </td>
+                              <td className="px-4 py-3 font-mono tabular-nums whitespace-nowrap font-medium text-[#1A1715]">
+                                {entry.amountDue !== undefined
+                                  ? `₱${Number(entry.amountDue).toLocaleString()}`
+                                  : '—'}
+                              </td>
+                              <td className="px-4 py-3 font-mono text-[11px] text-[#524C44] whitespace-nowrap">
+                                {entry.referenceNo || '—'}
+                              </td>
+                              <td className="px-4 py-3 text-[11px] text-[#524C44]">
+                                <div className="text-[#1A1715]">{entry.actorEmail || entry.actorUid || '—'}</div>
+                                <div className="uppercase text-[10px] tracking-wide">{entry.actorRole || ''}</div>
+                              </td>
+                              <td className="px-5 py-3 text-[11px] text-[#524C44] max-w-[260px]">
+                                {entry.note || '—'}
+                              </td>
                             </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  )}
+                          ))}
+                        </tbody>
+                      </table>
+                    )}
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
           )}
 
@@ -2506,6 +2959,9 @@ export function SuperAdmin() {
                           onChange={(e) => setPrice10Guests(Number(e.target.value))}
                           className="h-9 rounded-md border-[#D6D0C4] bg-[#F8F6F1] font-mono tabular-nums text-sm"
                         />
+                        <p className="text-[11px] text-[#524C44] tabular-nums">
+                          ₱{Number.isInteger(price10Guests / 10) ? price10Guests / 10 : (price10Guests / 10).toFixed(2)} per guest
+                        </p>
                       </div>
                       <div className="space-y-1.5">
                         <Label className="text-xs font-medium text-[#524C44]">+20 Guests (₱)</Label>
@@ -2516,6 +2972,9 @@ export function SuperAdmin() {
                           onChange={(e) => setPrice20Guests(Number(e.target.value))}
                           className="h-9 rounded-md border-[#D6D0C4] bg-[#F8F6F1] font-mono tabular-nums text-sm"
                         />
+                        <p className="text-[11px] text-[#524C44] tabular-nums">
+                          ₱{Number.isInteger(price20Guests / 20) ? price20Guests / 20 : (price20Guests / 20).toFixed(2)} per guest
+                        </p>
                       </div>
                       <div className="space-y-1.5">
                         <Label className="text-xs font-medium text-[#524C44]">+50 Guests (₱)</Label>
@@ -2526,6 +2985,9 @@ export function SuperAdmin() {
                           onChange={(e) => setPrice50Guests(Number(e.target.value))}
                           className="h-9 rounded-md border-[#D6D0C4] bg-[#F8F6F1] font-mono tabular-nums text-sm"
                         />
+                        <p className="text-[11px] text-[#524C44] tabular-nums">
+                          ₱{Number.isInteger(price50Guests / 50) ? price50Guests / 50 : (price50Guests / 50).toFixed(2)} per guest
+                        </p>
                       </div>
                       <div className="space-y-1.5">
                         <Label className="text-xs font-medium text-[#524C44]">+100 Guests (₱)</Label>
@@ -2536,6 +2998,9 @@ export function SuperAdmin() {
                           onChange={(e) => setPrice100Guests(Number(e.target.value))}
                           className="h-9 rounded-md border-[#D6D0C4] bg-[#F8F6F1] font-mono tabular-nums text-sm"
                         />
+                        <p className="text-[11px] text-[#524C44] tabular-nums">
+                          ₱{Number.isInteger(price100Guests / 100) ? price100Guests / 100 : (price100Guests / 100).toFixed(2)} per guest
+                        </p>
                       </div>
                     </div>
                   </div>
@@ -2933,6 +3398,141 @@ export function SuperAdmin() {
                   onClick={handleConfirmDeletePlan}
                 >
                   Delete
+                </Button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+
+        {orderActionModal && (
+          <div className="fixed inset-0 bg-[#1A1715]/55 backdrop-blur-[2px] z-[220] flex items-center justify-center p-4">
+            <motion.div
+              initial={{ scale: 0.97, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.97, opacity: 0 }}
+              transition={{ duration: 0.16 }}
+              className="bg-[#FFFEFB] rounded-lg border border-[#D6D0C4] shadow-2xl max-w-md w-full p-6 space-y-4"
+            >
+              <div className="flex items-start gap-3">
+                <div
+                  className={`w-10 h-10 rounded-md flex items-center justify-center shrink-0 border ${
+                    orderActionModal.mode === 'approve'
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                      : 'bg-red-50 border-red-200 text-red-700'
+                  }`}
+                >
+                  {orderActionModal.mode === 'approve' ? (
+                    <ShieldCheck className="w-5 h-5" />
+                  ) : (
+                    <AlertTriangle className="w-5 h-5" />
+                  )}
+                </div>
+                <div className="space-y-1">
+                  <h2 className="font-display-impeccable text-xl font-bold text-[#1A1715]">
+                    {orderActionModal.mode === 'approve'
+                      ? 'Verify & Approve Payment'
+                      : 'Reject Order'}
+                  </h2>
+                  <p className="text-xs text-[#524C44]">
+                    {orderActionModal.mode === 'approve'
+                      ? 'This runs atomically on the server and locks the order against duplicate approvals.'
+                      : 'No capacity or plan entitlement will be granted. A reason is recorded in the audit ledger.'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="bg-[#F8F6F1] border border-[#D6D0C4] rounded-md p-3.5 text-xs space-y-1.5">
+                <div className="flex justify-between gap-2">
+                  <span className="text-[#524C44]">Customer</span>
+                  <span className="font-medium text-[#1A1715] truncate">
+                    {orderActionModal.order.userEmail || orderActionModal.order.userId}
+                  </span>
+                </div>
+                {orderActionModal.kind === 'capacity' ? (
+                  <>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-[#524C44]">Event</span>
+                      <span className="font-medium text-[#1A1715] truncate">
+                        {orderActionModal.order.coupleNames || orderActionModal.order.weddingId}
+                      </span>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-[#524C44]">Guest Limit</span>
+                      <span className="font-mono font-semibold text-[#1A1715]">
+                        {orderActionModal.order.previousMaxPax} → {orderActionModal.order.newMaxPax}
+                      </span>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-[#524C44]">Amount Due</span>
+                      <span className="font-mono font-semibold text-[#1A1715]">
+                        ₱{Number(orderActionModal.order.serverCalculatedAmount || 0).toLocaleString()}
+                      </span>
+                    </div>
+                  </>
+                ) : (
+                  <div className="flex justify-between gap-2">
+                    <span className="text-[#524C44]">Order Item</span>
+                    <span className="font-medium text-[#1A1715]">
+                      {orderActionModal.order.type === 'payment'
+                        ? `${getTierLabel(normalizeTier(orderActionModal.order.plan || 'standard'))} Upgrade`
+                        : 'Extra Website Slot'}
+                    </span>
+                  </div>
+                )}
+                {(orderActionModal.order.referenceNo || orderActionModal.order.refNo || orderActionModal.order.referenceCode) && (
+                  <div className="flex justify-between gap-2">
+                    <span className="text-[#524C44]">Reference</span>
+                    <span className="font-mono text-[#1A1715]">
+                      {orderActionModal.order.referenceNo || orderActionModal.order.refNo || orderActionModal.order.referenceCode}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-xs font-medium text-[#524C44]">
+                  {orderActionModal.mode === 'approve'
+                    ? 'Verification Note (optional)'
+                    : 'Rejection Reason (required)'}
+                </Label>
+                <textarea
+                  rows={3}
+                  value={orderActionNote}
+                  onChange={(e) => setOrderActionNote(e.target.value)}
+                  placeholder={
+                    orderActionModal.mode === 'approve'
+                      ? 'e.g., Confirmed GCash transfer in business wallet.'
+                      : 'e.g., Reference number not found or amount mismatch.'
+                  }
+                  className="w-full rounded-md border border-[#D6D0C4] bg-[#F8F6F1] px-3 py-2 text-xs text-[#1A1715] focus:outline-none focus:ring-2 focus:ring-[#C55221]/30"
+                />
+              </div>
+
+              <div className="flex gap-2.5 pt-1">
+                <Button
+                  variant="outline"
+                  disabled={isProcessingOrderAction}
+                  className="flex-1 rounded-md border-[#D6D0C4] text-xs font-medium cursor-pointer"
+                  onClick={() => {
+                    setOrderActionModal(null);
+                    setOrderActionNote('');
+                  }}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  disabled={isProcessingOrderAction}
+                  className={`flex-1 rounded-md text-white text-xs font-medium cursor-pointer ${
+                    orderActionModal.mode === 'approve'
+                      ? 'bg-emerald-700 hover:bg-emerald-800'
+                      : 'bg-red-700 hover:bg-red-800'
+                  }`}
+                  onClick={handleConfirmOrderAction}
+                >
+                  {isProcessingOrderAction ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />
+                  ) : null}
+                  {orderActionModal.mode === 'approve' ? 'Confirm Approval' : 'Confirm Rejection'}
                 </Button>
               </div>
             </motion.div>

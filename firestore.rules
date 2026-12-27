@@ -13,6 +13,14 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -21,42 +29,40 @@ service cloud.firestore {
       return resource.data;
     }
 
-    function userExists() {
-      return exists(/databases/$(database)/documents/users/$(request.auth.uid));
-    }
-
-    function getUserData() {
-      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
-    }
-
+    // Strictly trust the server-managed /admins collection + verified email.
+    // NEVER trust users/{uid}.role or client-supplied claims.
     function isSuperAdmin() {
-      return isSignedIn() && (
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
-        (userExists() && getUserData().role == "superadmin")
-      );
-    }
-
-    function isPlatformAdmin() {
-      return isSuperAdmin() || exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+      return isEmailVerified() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
 
     function isWeddingOwner(weddingId) {
-      return isSignedIn() && (
-        (resource != null && resource.data.get('ownerId', null) == request.auth.uid) ||
-        (resource != null && resource.data.get('userId', null) == request.auth.uid) ||
-        (exists(/databases/$(database)/documents/weddings/$(weddingId)) &&
-         get(/databases/$(database)/documents/weddings/$(weddingId)).data.ownerId == request.auth.uid)
-      );
+      return isSignedIn() &&
+        isValidId(weddingId) &&
+        exists(/databases/$(database)/documents/weddings/$(weddingId)) &&
+        get(/databases/$(database)/documents/weddings/$(weddingId)).data.ownerId == request.auth.uid;
+    }
+
+    function isSettingsOwner(configId) {
+      return isWeddingOwner(configId) ||
+        (configId.size() > 7 && configId[0:7] == 'guests_' && isWeddingOwner(configId[7:configId.size()])) ||
+        (configId.size() > 6 && configId[0:6] == 'media_' && isWeddingOwner(configId[6:configId.size()]));
     }
 
     // ─── 3. SCHEMA VALIDATORS ────────────────────────────────────────────────
     function isValidRSVP(data) {
       return data.name is string && data.name.size() > 0 && data.name.size() <= 128 &&
              data.weddingId is string && data.weddingId.size() > 0 && data.weddingId.size() <= 128 &&
-             (!('attendance' in data) || (data.attendance is string && data.attendance.size() <= 10)) &&
-             (!('guests' in data) || (data.guests is int || data.guests is float)) &&
+             (!('attendance' in data) || (data.attendance is string && data.attendance.size() <= 32)) &&
+             (!('guests' in data) || ((data.guests is int || data.guests is float) && data.guests >= 0 && data.guests <= 50)) &&
              (!('message' in data) || (data.message is string && data.message.size() <= 1000)) &&
              (!('dietary' in data) || (data.dietary is string && data.dietary.size() <= 500)) &&
+             (!('tableNo' in data) || (data.tableNo is string && data.tableNo.size() <= 64)) &&
+             (!('placement' in data) || (data.placement is string && data.placement.size() <= 64)) &&
+             (!('group' in data) || (data.group is string && data.group.size() <= 128)) &&
+             (!('eventStatus' in data) || (data.eventStatus is string && data.eventStatus.size() <= 32)) &&
+             (!('isVip' in data) || (data.isVip is bool)) &&
+             (!('isCheckIn' in data) || (data.isCheckIn is bool)) &&
              (!('approved' in data) || (data.approved is bool));
     }
 
@@ -67,8 +73,12 @@ service cloud.firestore {
              (!('templateId' in data) || (data.templateId is string && data.templateId.size() <= 64)) &&
              (!('slug' in data) || (data.slug is string && data.slug.size() <= 100)) &&
              (!('heroImage' in data) || (data.heroImage is string && data.heroImage.size() <= 2000)) &&
+             (!('coverImage' in data) || (data.coverImage is string && data.coverImage.size() <= 2000)) &&
              (!('isPublished' in data) || (data.isPublished is bool)) &&
-             (!('migrated' in data) || (data.migrated is bool));
+             (!('migrated' in data) || (data.migrated is bool)) &&
+             (!('baseMaxPax' in data) || ((data.baseMaxPax is int || data.baseMaxPax is float) && data.baseMaxPax >= 1 && data.baseMaxPax <= 50000)) &&
+             (!('capacityBonusGuests' in data) || ((data.capacityBonusGuests is int || data.capacityBonusGuests is float) && data.capacityBonusGuests >= 0 && data.capacityBonusGuests <= 10000)) &&
+             (!('maxPax' in data) || ((data.maxPax is int || data.maxPax is float) && data.maxPax >= 1 && data.maxPax <= 60000));
     }
 
     function isValidSettings(data) {
@@ -87,9 +97,17 @@ service cloud.firestore {
     }
 
     function isValidUser(data) {
-      return (!('role' in data) || (data.role is string && data.role.size() <= 32)) &&
+      return (!('uid' in data) || (data.uid is string && data.uid.size() > 0 && data.uid.size() <= 128)) &&
+             (!('role' in data) || (data.role is string && data.role in ['free', 'standard', 'premium', 'superadmin', 'owner'])) &&
+             (!('planId' in data) || (data.planId is string && data.planId.size() <= 32)) &&
+             (!('status' in data) || (data.status is string && data.status in ['active', 'suspended'])) &&
              (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 128)) &&
-             (!('email' in data) || (data.email is string && data.email.size() <= 128));
+             (!('email' in data) || (data.email is string && data.email.size() <= 128)) &&
+             (!('lastLogin' in data) || (data.lastLogin is string && data.lastLogin.size() <= 64)) &&
+             (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64)) &&
+             (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 2000)) &&
+             (!('maxPax' in data) || ((data.maxPax is int || data.maxPax is float) && data.maxPax >= 1 && data.maxPax <= 50000)) &&
+             (!('maxWebsites' in data) || ((data.maxWebsites is int || data.maxWebsites is float) && data.maxWebsites >= 1 && data.maxWebsites <= 100));
     }
 
     function isValidGiftClaim(data) {
@@ -102,84 +120,124 @@ service cloud.firestore {
              (!('itemName' in data) || (data.itemName is string && data.itemName.size() <= 200));
     }
 
-    // ─── 4. SPECIFIC PATH MATCHES ────────────────────────────────────────────
+    // ─── 4. SERVER-ONLY SECURITY & FINANCIAL COLLECTIONS ─────────────────────
 
-    // ─── RSVPs ───────────────────────────────────────────────────────────────
-    match /rsvps/{rsvpId} {
-      allow get: if true;
-      allow list: if true;
-      allow create: if isValidRSVP(incoming());
-      allow update: if isValidRSVP(incoming()) && (
-        isSuperAdmin() ||
-        (resource != null && 'weddingId' in resource.data && (
-          isWeddingOwner(resource.data.weddingId) ||
-          incoming().weddingId == existing().weddingId
-        ))
+    // Capacity package orders: read by owner or admin; strictly server-written via Admin SDK transactions.
+    match /capacity_orders/{orderId} {
+      allow get: if isSignedIn() && isValidId(orderId) && (
+        isSuperAdmin() || (resource != null && resource.data.userId == request.auth.uid)
       );
-      // Auth required for all deletes; wedding owner can delete guests; plus-one requires sign-in
-      allow delete: if isPlatformAdmin() || (
-        isSignedIn() && resource != null && (
-          resource.data.get('userId', null) == request.auth.uid ||
-          resource.data.get('ownerId', null) == request.auth.uid ||
-          ('weddingId' in resource.data && isWeddingOwner(resource.data.weddingId)) ||
-          resource.data.get('isPlusOne', false) == true
-        )
+      allow list: if isSignedIn() && (
+        isSuperAdmin() || resource.data.userId == request.auth.uid
+      );
+      allow create, update, delete: if false;
+    }
+
+    // Immutable transaction audit ledger: read by owner or admin; strictly server-written.
+    match /capacity_transactions/{txId} {
+      allow get: if isSignedIn() && isValidId(txId) && (
+        isSuperAdmin() || (resource != null && resource.data.userId == request.auth.uid)
+      );
+      allow list: if isSignedIn() && (
+        isSuperAdmin() || resource.data.userId == request.auth.uid
+      );
+      allow create, update, delete: if false;
+    }
+
+    // Internal locks, counters, audit logs, and promo ledgers: NO client access ever.
+    match /wedding_counters/{weddingId} {
+      allow read, write: if false;
+    }
+
+    match /payment_references/{refId} {
+      allow read, write: if false;
+    }
+
+    match /idempotency_keys/{keyId} {
+      allow read, write: if false;
+    }
+
+    match /audit_logs/{logId} {
+      allow read, write: if false;
+    }
+
+    match /promo_redemptions/{redemptionId} {
+      allow read, write: if false;
+    }
+
+    // ─── 5. RSVPs (Atomic server-side creation; restricted updates/deletes) ──
+    match /rsvps/{rsvpId} {
+      allow get: if isValidId(rsvpId);
+      allow list: if true;
+      // Direct browser creation is disabled to prevent bypassing guest capacity limits.
+      // All guest, host, and coordinator creations must pass through /api/rsvps/* or /api/host/rsvps/add.
+      allow create: if isSuperAdmin() && isValidId(rsvpId) && isValidRSVP(incoming());
+      allow update: if isValidId(rsvpId) && isValidRSVP(incoming()) && (
+        isSuperAdmin() ||
+        (isSignedIn() && resource != null && 'weddingId' in resource.data &&
+          isWeddingOwner(resource.data.weddingId) &&
+          incoming().weddingId == existing().weddingId) ||
+        // Self-check-in / Coordinator portal updates strictly scoped to seating/check-in state fields
+        // (cannot alter name, weddingId, ownerId, approved, or isPlusOne).
+        (resource != null &&
+          'weddingId' in resource.data &&
+          incoming().weddingId == existing().weddingId &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['isCheckIn', 'checkInTime', 'eventStatus', 'attendance', 'tableNo', 'placement', 'isVip']) &&
+          (!('checkInTime' in incoming()) || incoming().checkInTime == null || incoming().checkInTime == request.time || incoming().checkInTime is timestamp))
+      );
+      allow delete: if isSuperAdmin() || (
+        isSignedIn() && isValidId(rsvpId) && resource != null &&
+        'weddingId' in resource.data && isWeddingOwner(resource.data.weddingId)
       );
     }
 
-    // ─── PURCHASES ───────────────────────────────────────────────────────────
+    // ─── 6. LEGACY PURCHASES & PAYMENTS (Server-created, owner/admin read) ───
     match /website_purchases/{purchaseId} {
-      allow list: if isSignedIn();
-      allow read: if isSignedIn() && (
-        isSuperAdmin() ||
-        (resource != null && resource.data.get('userId', null) == request.auth.uid)
+      allow get: if isSignedIn() && isValidId(purchaseId) && (
+        isSuperAdmin() || (resource != null && resource.data.userId == request.auth.uid)
       );
-      allow create: if isSignedIn() && (incoming().userId == request.auth.uid || isSuperAdmin());
+      allow list: if isSignedIn() && (
+        isSuperAdmin() || resource.data.userId == request.auth.uid
+      );
+      allow create: if false;
       allow update: if isSuperAdmin();
       allow delete: if isSuperAdmin() || (
-        isSignedIn() && resource != null &&
-        resource.data.get('userId', null) == request.auth.uid
+        isSignedIn() && isValidId(purchaseId) && resource != null &&
+        resource.data.userId == request.auth.uid &&
+        resource.data.status == 'pending'
       );
     }
 
-    // ─── PAYMENTS ────────────────────────────────────────────────────────────
     match /payments/{paymentId} {
-      allow list: if isSignedIn();
-      allow read: if isSignedIn() && (
-        isSuperAdmin() ||
-        (resource != null && resource.data.get('userId', null) == request.auth.uid)
+      allow get: if isSignedIn() && isValidId(paymentId) && (
+        isSuperAdmin() || (resource != null && resource.data.userId == request.auth.uid)
       );
-      allow create: if isSignedIn() && (incoming().userId == request.auth.uid || isSuperAdmin());
+      allow list: if isSignedIn() && (
+        isSuperAdmin() || resource.data.userId == request.auth.uid
+      );
+      allow create: if false;
       allow update: if isSuperAdmin() || (
-        isSignedIn() &&
-        resource.data.get('userId', null) == request.auth.uid &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rejectedSeen'])
+        isSignedIn() && isValidId(paymentId) && resource != null &&
+        resource.data.userId == request.auth.uid &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['rejectedSeen']) &&
+        incoming().rejectedSeen is bool
       );
       allow delete: if isSuperAdmin() || (
-        isSignedIn() && resource != null &&
-        resource.data.get('userId', null) == request.auth.uid
+        isSignedIn() && isValidId(paymentId) && resource != null &&
+        resource.data.userId == request.auth.uid &&
+        resource.data.status == 'pending'
       );
     }
 
-    // ─── ZERO AMOUNT UPGRADES ─────────────────────────────────────────────────
     match /zero_amount_upgrades/{upgradeId} {
+      allow get: if isSignedIn() && isValidId(upgradeId) && (
+        isSuperAdmin() || (resource != null && resource.data.userId == request.auth.uid)
+      );
       allow list: if isSuperAdmin();
-      allow read: if isSignedIn() && (
-        isSuperAdmin() ||
-        (resource != null && resource.data.get('userId', null) == request.auth.uid)
-      );
-      allow create: if isSignedIn() && (incoming().userId == request.auth.uid || isSuperAdmin());
-      allow update: if isSuperAdmin() || (
-        isSignedIn() && resource != null &&
-        resource.data.get('userId', null) == request.auth.uid
-      );
-      allow delete: if isSuperAdmin() || (
-        isSignedIn() && resource != null &&
-        resource.data.get('userId', null) == request.auth.uid
-      );
+      allow create, update, delete: if false;
     }
 
-    // ─── DISCOUNTS & PROMOS ───────────────────────────────────────────────────
+    // ─── 7. DISCOUNTS, PROMOS, GLOBALS & PLANS ───────────────────────────────
     match /discounts/{discountId} {
       allow read, list: if true;
       allow write: if isSuperAdmin();
@@ -190,110 +248,103 @@ service cloud.firestore {
       allow write: if isSuperAdmin();
     }
 
-    // ─── USERS ───────────────────────────────────────────────────────────────
-    match /users/{uid} {
-      allow get: if isSignedIn() && (request.auth.uid == uid || isSuperAdmin());
-      allow list: if isPlatformAdmin();
-      allow create: if isSignedIn() && request.auth.uid == uid &&
-                    isValidUser(incoming()) &&
-                    (!('role' in incoming()) || incoming().role == "free");
-      allow update: if isSignedIn() && (
-        (isSuperAdmin() && isValidUser(incoming())) ||
-        (request.auth.uid == uid &&
-         isValidUser(incoming()) &&
-         !incoming().diff(existing()).affectedKeys().hasAny(['role']))
-      );
-      // User can delete their own account doc
-      allow delete: if isSuperAdmin() || (isSignedIn() && request.auth.uid == uid);
-    }
-
-    // ─── DEVELOPER SETTINGS ──────────────────────────────────────────────────
-    match /developer_settings/{uid} {
-      allow read, write: if isSignedIn() && (request.auth.uid == uid || isSuperAdmin());
-      // Explicit delete for account cleanup
-      allow delete: if isSignedIn() && (request.auth.uid == uid || isSuperAdmin());
-    }
-
-    // ─── GLOBALS ─────────────────────────────────────────────────────────────
     match /globals/{configId} {
       allow read, list: if true;
       allow write: if isSuperAdmin();
     }
 
-    // ─── PLANS ───────────────────────────────────────────────────────────────
     match /plans/{planId} {
       allow read, list: if true;
       allow write: if isSuperAdmin();
     }
 
-    // ─── WEDDINGS ────────────────────────────────────────────────────────────
+    // ─── 8. USERS (Lock down role, planId, maxPax, maxWebsites, status) ───────
+    match /users/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isSuperAdmin());
+      allow list: if isSuperAdmin();
+      allow create: if isSignedIn() && isValidId(uid) && request.auth.uid == uid &&
+                    isValidUser(incoming()) &&
+                    (!('uid' in incoming()) || incoming().uid == request.auth.uid) &&
+                    (!('role' in incoming()) || incoming().role == 'free') &&
+                    (!('planId' in incoming()) || incoming().planId == 'free') &&
+                    (!('status' in incoming()) || incoming().status == 'active') &&
+                    !incoming().keys().hasAny(['maxPax', 'maxWebsites']);
+      allow update: if isSignedIn() && isValidId(uid) && isValidUser(incoming()) && (
+        isSuperAdmin() ||
+        (request.auth.uid == uid &&
+         incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'lastLogin', 'photoURL']))
+      );
+      allow delete: if isSuperAdmin() || (isSignedIn() && isValidId(uid) && request.auth.uid == uid);
+    }
+
+    // ─── 9. DEVELOPER SETTINGS ───────────────────────────────────────────────
+    match /developer_settings/{uid} {
+      allow read, write: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isSuperAdmin());
+      allow delete: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isSuperAdmin());
+    }
+
+    // ─── 10. WEDDINGS (Lock down capacity package fields to server/admin) ────
     match /weddings/{weddingId} {
       allow read, list: if true;
-      // Superadmin can create a wedding doc on behalf of any user
-      allow create: if isSignedIn() &&
-                    isValidWedding(incoming()) &&
-                    (incoming().ownerId == request.auth.uid || isSuperAdmin());
-      // Superadmin can update any wedding doc, including reassigning ownerId
-      allow update: if weddingId == 'preview-template-1';
-      allow update: if isSignedIn() &&
+      allow create: if isSignedIn() && isValidId(weddingId) &&
                     isValidWedding(incoming()) && (
                       isSuperAdmin() ||
-                      (isWeddingOwner(weddingId) && incoming().ownerId == existing().ownerId)
+                      (incoming().ownerId == request.auth.uid &&
+                       !incoming().keys().hasAny(['activeCapacityPackage', 'capacityBonusGuests', 'baseMaxPax', 'maxPax', 'capacityUpdatedAt']))
                     );
-      // Fallback direct ownerId check when resource context is unavailable
-      allow delete: if isSignedIn() && (
-        isPlatformAdmin() ||
-        isWeddingOwner(weddingId) ||
-        get(/databases/$(database)/documents/weddings/$(weddingId)).data.ownerId == request.auth.uid
+      allow update: if isSignedIn() && isValidId(weddingId) &&
+                    isValidWedding(incoming()) && (
+                      isSuperAdmin() ||
+                      (isWeddingOwner(weddingId) &&
+                       incoming().ownerId == existing().ownerId &&
+                       !incoming().diff(existing()).affectedKeys().hasAny(['activeCapacityPackage', 'capacityBonusGuests', 'baseMaxPax', 'maxPax', 'capacityUpdatedAt', 'ownerId']))
+                    );
+      allow delete: if isSignedIn() && isValidId(weddingId) && (
+        isSuperAdmin() || isWeddingOwner(weddingId)
       );
     }
 
-    // ─── SETTINGS ────────────────────────────────────────────────────────────
+    // ─── 11. SETTINGS ────────────────────────────────────────────────────────
     match /settings/{configId} {
       allow read, list: if true;
-      allow create: if isSignedIn() && isValidSettings(incoming());
-      // Superadmin can update any settings doc, including reassigning ownerId
-      allow update: if configId == 'preview-template-1';
-      allow update: if isSignedIn() &&
-                    isValidSettings(incoming()) && (
-                      isSuperAdmin() ||
-                      (resource != null && resource.data.get('ownerId', null) == request.auth.uid) ||
-                      (request.resource.data.get('ownerId', null) == request.auth.uid)
-                    ) &&
-                    (
-                      isSuperAdmin() ||
-                      !('ownerId' in existing()) ||
-                      incoming().get('ownerId', null) == existing().ownerId
-                    );
-      // Fixed: covers prefixed helper docs (guests_X, media_X, media_global_X) that have no ownerId,
-      // docs that don't exist (resource == null), and standard owner/userId checks
-      allow delete: if isSignedIn() && (
+      allow create: if isSignedIn() && isValidId(configId) && isValidSettings(incoming()) && (
         isSuperAdmin() ||
-        resource == null ||
-        (resource.data.get('ownerId', null) == request.auth.uid) ||
-        (resource.data.get('userId', null) == request.auth.uid) ||
-        resource.data.keys().hasNone(['ownerId', 'userId'])
+        isSettingsOwner(configId) ||
+        (('ownerId' in incoming()) && incoming().ownerId == request.auth.uid)
+      );
+      allow update: if isSignedIn() && isValidId(configId) && isValidSettings(incoming()) && (
+        isSuperAdmin() ||
+        ((isSettingsOwner(configId) || (resource != null && resource.data.get('ownerId', null) == request.auth.uid)) &&
+         (!('ownerId' in incoming()) || !('ownerId' in existing()) || incoming().ownerId == existing().ownerId))
+      );
+      allow delete: if isSignedIn() && isValidId(configId) && (
+        isSuperAdmin() ||
+        isSettingsOwner(configId) ||
+        (resource != null && (
+          resource.data.get('ownerId', null) == request.auth.uid ||
+          resource.data.get('userId', null) == request.auth.uid
+        ))
       );
     }
 
-    // ─── GIFT CLAIMS ─────────────────────────────────────────────────────────
+    // ─── 12. GIFT CLAIMS ─────────────────────────────────────────────────────
     match /gift_claims/{claimId} {
       allow get, list: if true;
-      allow create: if isValidGiftClaim(incoming());
-      allow update: if isValidGiftClaim(incoming()) && (
+      allow create: if isValidId(claimId) && isValidGiftClaim(incoming());
+      allow update: if isValidId(claimId) && isValidGiftClaim(incoming()) && (
         isSuperAdmin() ||
         (isSignedIn() && resource != null && 'weddingId' in resource.data && isWeddingOwner(resource.data.weddingId))
       );
       allow delete: if isSuperAdmin() || (
-        isSignedIn() && resource != null && 'weddingId' in resource.data && isWeddingOwner(resource.data.weddingId)
+        isSignedIn() && isValidId(claimId) && resource != null && 'weddingId' in resource.data && isWeddingOwner(resource.data.weddingId)
       );
     }
 
-    // ─── ADMINS ──────────────────────────────────────────────────────────────
+    // ─── 13. ADMINS (Strictly server-managed; no client writes) ──────────────
     match /admins/{adminId} {
-      allow get: if isSignedIn() && (adminId == request.auth.uid || isSuperAdmin());
+      allow get: if isSignedIn() && isValidId(adminId) && (adminId == request.auth.uid || isSuperAdmin());
       allow list: if isSuperAdmin();
-      allow write: if isSuperAdmin();
+      allow create, update, delete: if false;
     }
   }
 }

@@ -256,21 +256,24 @@ export default function CoordinatorPortal() {
 
     setAddingGuest(true);
     try {
-      const colRef = collection(db, 'rsvps');
       const cleanedTable = newGuestTable.trim();
       const isVipGuest = newGuestIsVip || cleanedTable.startsWith('vip_');
-      const isPresent = newGuestAttendance === 'yes';
-      await addDoc(colRef, {
-        weddingId,
-        name: newGuestName.trim(),
-        attendance: newGuestAttendance,
-        ...(cleanedTable ? { tableNo: cleanedTable, placement: cleanedTable } : {}),
-        isVip: isVipGuest,
-        isCheckIn: isPresent,
-        eventStatus: isPresent ? 'Present' : 'Pending',
-        checkInTime: isPresent ? serverTimestamp() : null,
-        createdAt: serverTimestamp(),
+      const res = await fetch('/api/rsvps/coordinator-add', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          weddingId,
+          name: newGuestName.trim(),
+          attendance: newGuestAttendance,
+          tableNo: cleanedTable,
+          isVip: isVipGuest,
+        }),
       });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        alert(data.error || 'Could not add guest. The event may have reached its guest limit.');
+        return;
+      }
 
       setSuccessToast(`Added ${newGuestName.trim()} to guest registry.`);
       setNewGuestName('');
@@ -279,6 +282,7 @@ export default function CoordinatorPortal() {
       setIsAddGuestModalOpen(false);
     } catch (err) {
       console.error('Failed to add guest:', err);
+      alert('Failed to add guest. Please try again.');
     } finally {
       setAddingGuest(false);
     }

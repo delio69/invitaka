@@ -979,161 +979,49 @@ export function RSVPForm({ rsvpDeadline: propRsvpDeadline }: { rsvpDeadline?: st
         return !stillExists;
       });
 
-      // Perform synchronous deletions of removed companions
-      for (const comp of companionsToDelete) {
-        console.log(`RSVPForm: Deleting removed companion RSVP: ${comp.name} (${comp.id})`);
-        try {
-          await deleteDoc(doc(db, "rsvps", comp.id));
-        } catch (delErr) {
-          console.error(`Failed to delete companion RSVP ${comp.id}:`, delErr);
-        }
-      }
-
-      // Re-filter the existing list to exclude the deleted companions for accurate limits and counts checks
-      const activeExistingRsvpsList = existingRsvpsList.filter(r => !companionsToDelete.some(dc => dc.id === r.id));
-
-      const currentCount = activeExistingRsvpsList.filter(r => r.approved).length;
-      
-      const guestsToSubmit: { name: string; isPlusOne: boolean; companionOf?: string }[] = [];
+      const guestsToSubmit: { name: string; attendance: "yes" | "no" | "N/A" | "Not Response Yet"; isPlusOne: boolean; companionOf?: string }[] = [];
       party.forEach(name => {
-        guestsToSubmit.push({ name, isPlusOne: false });
+        guestsToSubmit.push({
+          name,
+          attendance: (votes[name] || "Not Response Yet") as any,
+          isPlusOne: false,
+        });
         const companions = plusOnes[name] || [];
         companions.filter(p => p.trim() && companionApprovals[p] !== false).forEach(companionName => {
-          guestsToSubmit.push({ name: companionName, isPlusOne: true, companionOf: name });
+          guestsToSubmit.push({
+            name: companionName.trim(),
+            attendance: (votes[companionName] || "Not Response Yet") as any,
+            isPlusOne: true,
+            companionOf: name,
+          });
         });
       });
 
-      // Identify brand new guests
-      let newGuestsCount = 0;
-      for (const guest of guestsToSubmit) {
-        const normalized = normalizeName(guest.name);
-        const exists = activeExistingRsvpsList.some(r => r.normalizedName === normalized || r.name.toLowerCase().trim() === guest.name.toLowerCase().trim());
-        if (!exists) {
-          newGuestsCount++;
-        }
-      }
-      console.log(`RSVPForm: [STEP 3] Existing: ${currentCount}, New: ${newGuestsCount}, Total will be: ${currentCount + newGuestsCount}`);
+      const removedCompanionIds = companionsToDelete.map(comp => comp.id);
 
-      // Limits check - Only if adding NEW guests
-      if (newGuestsCount > 0) {
-        let ownerLimit = 30;
-        const ownerId = settings?.ownerId;
-        
-        if (ownerId) {
-          try {
-            console.log(`RSVPForm: [STEP 3.1] Checking owner profile for limits (uid: ${ownerId})...`);
-            const ownerSnap = await getDoc(doc(db, "users", ownerId));
-            if (ownerSnap.exists()) {
-              const ownerData = ownerSnap.data();
-              if (ownerData.maxPax !== undefined && ownerData.maxPax !== null) {
-                ownerLimit = ownerData.maxPax;
-              } else {
-                const planId = ownerData.planId || ownerData.role || "free";
-                const planSnap = await getDoc(doc(db, "plans", planId));
-                if (planSnap.exists()) {
-                  ownerLimit = planSnap.data().maxPax;
-                } else {
-                  const { DEFAULT_PLANS } = await import('@/lib/limits');
-                  ownerLimit = (DEFAULT_PLANS[planId] || DEFAULT_PLANS.free).maxPax;
-                }
-              }
-              console.log(`RSVPForm: [STEP 3.1] Owner found. role: ${ownerData.role}, planId: ${ownerData.planId}, limit: ${ownerLimit}`);
-            }
-          } catch (fetchErr) {
-            console.warn("RSVPForm: [STEP 3.1] Owner lookup error:", fetchErr);
-            const { SYSTEM_LIMITS } = await import('@/lib/limits');
-            ownerLimit = SYSTEM_LIMITS.DEFAULT_MAX_PAX;
-          }
-        }
-        
-        console.log(`RSVPForm: [STEP 3.2] Current ${currentCount} + New ${newGuestsCount} vs Limit ${ownerLimit}. ownerId: ${ownerId}`);
-        console.log(`RSVPForm: [DEBUG] existingRsvpsList:`, JSON.stringify(existingRsvpsList));
+      const response = await fetch("/api/rsvps/submit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          weddingId: resolvedId,
+          partyNames: party,
+          guests: guestsToSubmit,
+          message: message.trim(),
+          removedCompanionIds,
+        }),
+      });
 
-        if (currentCount + newGuestsCount > ownerLimit) {
-          console.error(`RSVPForm: Limit reached! CurrentCount: ${currentCount}, NewGuests: ${newGuestsCount}, OwnerLimit: ${ownerLimit}`);
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        if (result.code === "GUEST_LIMIT_REACHED") {
+          setError(result.error || "Guest limit reached for this wedding.");
+          alert("Wedding Guest Limit Reached. The host needs to upgrade their plan or increase guest capacity to accommodate more RSVPs.");
           setLoading(false);
-          setError(`Guest limit reached for this wedding (${ownerLimit}).`);
-          alert("Wedding Guest Limit Reached. The host needs to upgrade their plan to accommodate more RSVPs.");
           return;
         }
+        throw new Error(result.error || "Failed to save your RSVP.");
       }
 
-      console.log(`RSVPForm: [STEP 4] Loop starting for ${guestsToSubmit.length} guest(s)...`);
-
-      for (let i = 0; i < guestsToSubmit.length; i++) {
-        const { name: guestName, isPlusOne, companionOf } = guestsToSubmit[i];
-        const normalized = normalizeName(guestName);
-        const choice = votes[guestName] || "Not Response Yet";
-        
-        console.log(`RSVPForm: [STEP 4.%d] Processing: "${guestName}"`, i + 1);
-        
-        const existing = existingRsvpsList.find(r => r.normalizedName === normalized || r.name.toLowerCase().trim() === guestName.toLowerCase().trim());
-        
-        const payload: any = {
-          name: guestName,
-          normalizedName: normalized,
-          attendance: choice,
-          message: isPlusOne ? `${message.trim()} (Companion of ${companionOf})`.trim() : message.trim(),
-          weddingId: resolvedId,
-          ownerId: settings?.ownerId || "",
-          updatedAt: submissionTimestamp,
-        };
-
-        if (isPlusOne) {
-          payload.isPlusOne = true;
-          payload.companionOf = companionOf;
-          if (!existing) {
-            payload.approved = false;
-          }
-        } else {
-          payload.approved = true;
-        }
-
-        if (existing) {
-          console.log(`RSVPForm: [STEP 5.%d] Updating existing: ${existing.id}`, i + 1);
-          const docRef = doc(db, "rsvps", existing.id);
-          try {
-            await setDoc(docRef, { ...payload, guestId: existing.guestId || existing.id }, { merge: true });
-            console.log(`RSVPForm: [STEP 5.%d] Update OK.`, i + 1);
-          } catch (writeErr: any) {
-            console.error(`RSVPForm: [STEP 5.%d] Update FAILED:`, i + 1, writeErr);
-            throw writeErr;
-          }
-        } else {
-          console.log(`RSVPForm: [STEP 6.%d] Creating NEW guest: "${guestName}"`, i + 1);
-          
-          // Get next guest id
-          const rsvpQuery = query(collection(db, "rsvps"), where("weddingId", "==", resolvedId));
-          const rsvpSnap = await getDocs(rsvpQuery);
-          let maxNum = 0;
-          rsvpSnap.docs.forEach((snap) => {
-            const id = snap.id;
-            if (id.startsWith("Guest-")) {
-              const num = parseInt(id.split("_")[0].split("-")[1], 10);
-              if (!isNaN(num) && num > maxNum) maxNum = num;
-            }
-          });
-          
-          const nextGuestId = `Guest-${String(maxNum + 1).padStart(3, '0')}`;
-          const firestoreDocId = `${nextGuestId}_${resolvedId}`;
-
-          const docRef = doc(db, "rsvps", firestoreDocId);
-          try {
-            await setDoc(docRef, {
-              ...payload,
-              id: firestoreDocId,
-              guestId: nextGuestId,
-              createdAt: submissionTimestamp,
-            });
-            console.log(`RSVPForm: [STEP 6.%d] Creation OK (ID: ${firestoreDocId}).`, i + 1);
-          } catch (writeErr: any) {
-            console.error(`RSVPForm: [STEP 6.%d] Creation FAILED:`, i + 1, writeErr);
-            throw writeErr;
-          }
-        }
-      }
-
-      console.log("RSVPForm: [FINISH] All actions succeeded.");
       setOriginalVotes({ ...votes });
       
       const copyOfOriginal: Record<string, string[]> = {};
@@ -1148,10 +1036,9 @@ export function RSVPForm({ rsvpDeadline: propRsvpDeadline }: { rsvpDeadline?: st
       setIsUpdateFlow(true);
       setShowModal(true);
     } catch (err: any) {
-      console.error("RSVPForm CRITICAL ERROR:", err);
+      console.error("RSVPForm submission error:", err);
       const errMsg = err?.message || String(err);
-      const errCode = err?.code || "N/A";
-      alert(`Oops! Something went wrong while saving your RSVP.\n\nError: ${errMsg} (${errCode})\n\nPlease check your internet and try again. Contact the host if this persists.`);
+      alert(`Oops! Something went wrong while saving your RSVP.\n\nError: ${errMsg}\n\nPlease check your internet and try again. Contact the host if this persists.`);
     } finally {
       setLoading(false);
     }

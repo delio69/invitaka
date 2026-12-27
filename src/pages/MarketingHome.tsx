@@ -10,7 +10,7 @@ import { onAuthStateChanged, User } from 'firebase/auth';
 import { doc, collection, query, where, onSnapshot, getDoc, getDocs } from 'firebase/firestore';
 import { isSuperAdmin } from '@/lib/userProfile';
 import { PLAN_FEATURES } from '@/lib/limits';
-import { getWeeklyHeroContent, getMsUntilNextPhilippineMonday } from '@/lib/weeklyHeadlines';
+import { WEEKLY_HEADLINES } from '@/lib/weeklyHeadlines';
 import { getTemplate1DefaultPages } from '@/lib/templates/template1';
 import editorialHeroImg from '@/assets/images/editorial_wedding_hero_1797870973707.jpg';
 import editorialStationeryImg from '@/assets/images/editorial_wedding_stationery_1797870973210.jpg';
@@ -26,21 +26,14 @@ export function MarketingHome() {
   const [heroActiveIndex, setHeroActiveIndex] = useState(0);
   const [pricingData, setPricingData] = useState<any>(null);
   const [headerScrolled, setHeaderScrolled] = useState(false);
-  const [weeklyHero, setWeeklyHero] = useState(() => getWeeklyHeroContent());
+  const [headlineIndex, setHeadlineIndex] = useState(0);
+  const currentHeroCopy = WEEKLY_HEADLINES[headlineIndex];
 
   useEffect(() => {
-    let timeoutId: number;
-    const scheduleNextRotation = () => {
-      const msUntilNext = getMsUntilNextPhilippineMonday();
-      // Cap single timer at 24h to stay within JS 32-bit setTimeout bounds
-      const delay = Math.min(msUntilNext + 1000, 24 * 60 * 60 * 1000);
-      timeoutId = window.setTimeout(() => {
-        setWeeklyHero(getWeeklyHeroContent());
-        scheduleNextRotation();
-      }, delay);
-    };
-    scheduleNextRotation();
-    return () => window.clearTimeout(timeoutId);
+    const intervalId = window.setInterval(() => {
+      setHeadlineIndex((prev) => (prev + 1) % WEEKLY_HEADLINES.length);
+    }, 10000);
+    return () => window.clearInterval(intervalId);
   }, []);
 
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
@@ -414,22 +407,35 @@ export function MarketingHome() {
         )}
       </AnimatePresence>
 
-      {/* Hero Section */}
-      <section className="relative pt-28 pb-20 px-6 editorial-grid-bg border-b border-[#D6D0C4]">
-        <div className="max-w-6xl mx-auto">
+      {/* Hero Section — Screen 1 */}
+      <section className="relative min-h-[100svh] flex flex-col justify-between pt-20 editorial-grid-bg border-b border-[#D6D0C4]">
+        <div className="flex-1 flex items-center justify-center px-6 py-12">
+          <div className="max-w-6xl mx-auto w-full">
           <div className="max-w-3xl mx-auto text-center">
-            <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-[#C55221] font-semibold mb-4">
-              {weeklyHero.eyebrow}
-            </p>
-            <h1
-              className="font-display-impeccable font-bold text-[#1A1715] leading-[1.04] tracking-tight mb-6"
-              style={{ fontSize: 'clamp(2.5rem, 5.2vw, 4.5rem)' }}
-            >
-              {weeklyHero.headline}
-            </h1>
-            <p className="text-base md:text-lg text-[#524C44] max-w-xl mx-auto leading-relaxed mb-8">
-              {weeklyHero.description}
-            </p>
+            <div className="min-h-[210px] sm:min-h-[225px] md:min-h-[260px] flex flex-col justify-center mb-4">
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={headlineIndex}
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 1.1, ease: 'easeInOut' }}
+                >
+                  <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-[#C55221] font-semibold mb-4">
+                    {currentHeroCopy.eyebrow}
+                  </p>
+                  <h1
+                    className="font-display-impeccable font-bold text-[#1A1715] leading-[1.04] tracking-tight mb-6"
+                    style={{ fontSize: 'clamp(2.5rem, 5.2vw, 4.5rem)' }}
+                  >
+                    {currentHeroCopy.headline}
+                  </h1>
+                  <p className="text-base md:text-lg text-[#524C44] max-w-xl mx-auto leading-relaxed mb-4">
+                    {currentHeroCopy.description}
+                  </p>
+                </motion.div>
+              </AnimatePresence>
+            </div>
 
             <div className="flex flex-col sm:flex-row items-center justify-center gap-3 mb-8">
               <Link
@@ -447,7 +453,7 @@ export function MarketingHome() {
               </Link>
             </div>
 
-            <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs font-mono text-[#524C44] mb-12">
+            <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs font-mono text-[#524C44]">
               <span>No credit card required</span>
               <span aria-hidden="true">·</span>
               <span>Free plan included</span>
@@ -455,10 +461,37 @@ export function MarketingHome() {
               <span>12 curated palettes</span>
             </div>
           </div>
+          </div>
+        </div>
 
+        {/* Capability Strip docked to bottom of Hero screen */}
+        <div className="w-full py-6 px-6 bg-[#EFECE5] border-t border-[#D6D0C4]">
+          <div className="max-w-6xl mx-auto grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+            {[
+              'Real-Time RSVPs',
+              '12 Curated Palettes',
+              'Seating Planner',
+              'Photo Galleries',
+              'Gift Registry',
+              'Excel & Word Export'
+            ].map((feature, idx) => (
+              <div key={feature} className="flex items-center gap-2.5">
+                <span className="font-mono text-[11px] font-semibold text-[#C55221] tabular-nums">
+                  0{idx + 1}
+                </span>
+                <span className="text-xs font-semibold text-[#1A1715] tracking-tight">{feature}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Live Demo Showcase — Screen 2 */}
+      <section id="live-demo" className="min-h-[100svh] flex flex-col justify-center py-16 px-6 scroll-mt-16 bg-[#F8F6F1] border-b border-[#D6D0C4]">
+        <div className="max-w-5xl mx-auto w-full">
           {/* Live Featured Site Browser Frame */}
           <div
-            className="relative w-full max-w-5xl mx-auto"
+            className="relative w-full mx-auto"
             style={{ transform: `perspective(1200px) rotateX(${tilt}deg) scale(${scale})` }}
           >
             <div className="rounded-sm overflow-hidden border border-[#D6D0C4] shadow-xl bg-[#1A1715]">
@@ -576,30 +609,9 @@ export function MarketingHome() {
         </div>
       </section>
 
-      {/* Capability Strip */}
-      <section className="py-10 px-6 bg-[#EFECE5] border-b border-[#D6D0C4]">
-        <div className="max-w-6xl mx-auto grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-6">
-          {[
-            'Real-Time RSVPs',
-            '12 Curated Palettes',
-            'Seating Planner',
-            'Photo Galleries',
-            'Gift Registry',
-            'Excel & Word Export'
-          ].map((feature, idx) => (
-            <div key={feature} className="flex items-center gap-2.5">
-              <span className="font-mono text-[11px] font-semibold text-[#C55221] tabular-nums">
-                0{idx + 1}
-              </span>
-              <span className="text-xs font-semibold text-[#1A1715] tracking-tight">{feature}</span>
-            </div>
-          ))}
-        </div>
-      </section>
-
       {/* How It Works */}
-      <section id="how-it-works" className="py-24 px-6 scroll-mt-20 border-b border-[#D6D0C4]">
-        <div className="max-w-6xl mx-auto">
+      <section id="how-it-works" className="min-h-[100svh] flex flex-col justify-center py-20 px-6 scroll-mt-16 border-b border-[#D6D0C4]">
+        <div className="max-w-6xl mx-auto w-full">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-end mb-14">
             <div className="lg:col-span-7">
               <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-[#C55221] font-semibold mb-3">
@@ -636,8 +648,8 @@ export function MarketingHome() {
       </section>
 
       {/* Templates & Editorial Showcase */}
-      <section id="templates" className="py-24 px-6 scroll-mt-20 bg-[#EFECE5]/60 border-b border-[#D6D0C4]">
-        <div className="max-w-6xl mx-auto">
+      <section id="templates" className="min-h-[100svh] flex flex-col justify-center py-20 px-6 scroll-mt-16 bg-[#EFECE5]/60 border-b border-[#D6D0C4]">
+        <div className="max-w-6xl mx-auto w-full">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-stretch mb-14">
             <div className="lg:col-span-7 flex flex-col justify-between bg-[#FFFEFB] border border-[#D6D0C4] rounded-sm p-8 md:p-10">
               <div>
@@ -721,8 +733,8 @@ export function MarketingHome() {
       </section>
 
       {/* Pricing */}
-      <section id="pricing" className="py-24 px-6 scroll-mt-20 border-b border-[#D6D0C4]">
-        <div className="max-w-5xl mx-auto">
+      <section id="pricing" className="min-h-[100svh] flex flex-col justify-center py-20 px-6 scroll-mt-16 border-b border-[#D6D0C4]">
+        <div className="max-w-5xl mx-auto w-full">
           <div className="text-center mb-14">
             <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-[#C55221] font-semibold mb-3">
               03 · Transparent Pricing
@@ -826,8 +838,8 @@ export function MarketingHome() {
       </section>
 
       {/* FAQs */}
-      <section id="faq" className="py-24 px-6 scroll-mt-20 bg-[#EFECE5]/40 border-b border-[#D6D0C4]">
-        <div className="max-w-4xl mx-auto">
+      <section id="faq" className="min-h-[100svh] flex flex-col justify-center py-20 px-6 scroll-mt-16 bg-[#EFECE5]/40 border-b border-[#D6D0C4]">
+        <div className="max-w-4xl mx-auto w-full">
           <div className="mb-12">
             <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-[#C55221] font-semibold mb-3">
               04 · Questions
@@ -893,8 +905,8 @@ export function MarketingHome() {
       </section>
 
       {/* Contact & Concierge */}
-      <section id="contact" className="py-24 px-6 scroll-mt-20 border-b border-[#D6D0C4]">
-        <div className="max-w-5xl mx-auto grid grid-cols-1 md:grid-cols-12 gap-10 items-center bg-[#FFFEFB] border border-[#D6D0C4] rounded-sm p-8 md:p-12">
+      <section id="contact" className="min-h-[100svh] flex flex-col justify-center gap-12 py-20 px-6 scroll-mt-16 border-b border-[#D6D0C4]">
+        <div className="max-w-5xl mx-auto w-full grid grid-cols-1 md:grid-cols-12 gap-10 items-center bg-[#FFFEFB] border border-[#D6D0C4] rounded-sm p-8 md:p-12">
           <div className="md:col-span-7 space-y-4">
             <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-[#C55221] font-semibold">
               05 · Concierge Support
@@ -927,11 +939,9 @@ export function MarketingHome() {
             </a>
           </div>
         </div>
-      </section>
 
-      {/* Trust Strip */}
-      <section className="py-14 px-6 bg-[#EFECE5]/50 border-b border-[#D6D0C4]">
-        <div className="max-w-5xl mx-auto grid grid-cols-1 sm:grid-cols-3 gap-8">
+        {/* Trust Strip */}
+        <div className="max-w-5xl mx-auto w-full grid grid-cols-1 sm:grid-cols-3 gap-8 pt-6 border-t border-[#D6D0C4]">
           {[
             { icon: <ShieldCheck className="w-5 h-5" />, title: 'Privacy Protected', desc: 'Guest lists and RSVP details stay isolated inside your project security rules.' },
             { icon: <Smartphone className="w-5 h-5" />, title: 'Responsive Across Devices', desc: 'Guests can confirm attendance and find seats smoothly on phones or desktops.' },

@@ -13,7 +13,11 @@
         "slug": { "type": "string" },
         "heroImage": { "type": "string" },
         "isPublished": { "type": "boolean" },
-        "migrated": { "type": "boolean" }
+        "migrated": { "type": "boolean" },
+        "baseMaxPax": { "type": "number" },
+        "capacityBonusGuests": { "type": "number" },
+        "maxPax": { "type": "number" },
+        "activeCapacityPackage": { "type": "object" }
       },
       "required": ["ownerId"]
     },
@@ -38,7 +42,7 @@
       "type": "object",
       "properties": {
         "email": { "type": "string" },
-        "role": { "type": "string", "enum": ["owner", "collaborator"] }
+        "role": { "type": "string", "enum": ["owner", "superadmin", "collaborator"] }
       },
       "required": ["email"]
     },
@@ -85,12 +89,128 @@
       },
       "required": ["userId", "status", "createdAt"]
     },
+    "CapacityOrder": {
+      "title": "Capacity Order",
+      "description": "Server-priced, single-event guest capacity package order awaiting manual verification or approved atomically.",
+      "type": "object",
+      "properties": {
+        "orderType": { "type": "string", "enum": ["guest_capacity"] },
+        "userId": { "type": "string" },
+        "userEmail": { "type": "string" },
+        "weddingId": { "type": "string" },
+        "coupleNames": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected", "cancelled"] },
+        "isUpgrade": { "type": "boolean" },
+        "previousPackageId": { "type": "string" },
+        "targetPackageId": { "type": "string", "enum": ["cap_10", "cap_20", "cap_50", "cap_100"] },
+        "targetPackageGuests": { "type": "number" },
+        "serverCalculatedAmount": { "type": "number" },
+        "currency": { "type": "string" },
+        "previousMaxPax": { "type": "number" },
+        "newMaxPax": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["gcash", "messenger"] },
+        "referenceNo": { "type": "string" },
+        "paymentProofUrl": { "type": "string" },
+        "idempotencyKey": { "type": "string" },
+        "approvedBy": { "type": "string" },
+        "approvedByEmail": { "type": "string" },
+        "approvedAt": { "type": "string" },
+        "rejectedBy": { "type": "string" },
+        "rejectedAt": { "type": "string" },
+        "rejectionReason": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["userId", "weddingId", "status", "targetPackageId", "serverCalculatedAmount", "createdAt"]
+    },
+    "CapacityTransaction": {
+      "title": "Capacity Transaction",
+      "description": "Immutable audit ledger entry for capacity and payment lifecycle events.",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string" },
+        "orderId": { "type": "string" },
+        "weddingId": { "type": "string" },
+        "userId": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "actorEmail": { "type": "string" },
+        "previousMaxPax": { "type": "number" },
+        "newMaxPax": { "type": "number" },
+        "amountDue": { "type": "number" },
+        "status": { "type": "string" },
+        "note": { "type": "string" },
+        "timestamp": { "type": "string" }
+      },
+      "required": ["type", "orderId", "userId", "timestamp"]
+    },
+    "WeddingCounter": {
+      "title": "Wedding Counter",
+      "description": "Server-only transactional lock and sequential ID counter per wedding event.",
+      "type": "object",
+      "properties": {
+        "weddingId": { "type": "string" },
+        "guestCount": { "type": "number" },
+        "nextSeq": { "type": "number" },
+        "version": { "type": "number" }
+      },
+      "required": ["weddingId", "guestCount", "nextSeq"]
+    },
+    "PaymentReference": {
+      "title": "Payment Reference",
+      "description": "Server-only uniqueness lock preventing GCash reference number reuse/replay.",
+      "type": "object",
+      "properties": {
+        "normalizedRef": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "used", "released"] },
+        "orderId": { "type": "string" }
+      },
+      "required": ["normalizedRef", "status", "orderId"]
+    },
+    "IdempotencyKey": {
+      "title": "Idempotency Key",
+      "description": "Server-only idempotency record preventing duplicate order submissions.",
+      "type": "object",
+      "properties": {
+        "key": { "type": "string" },
+        "userId": { "type": "string" },
+        "orderId": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["key", "userId", "orderId"]
+    },
+    "AuditLog": {
+      "title": "Audit Log",
+      "description": "Server-only immutable security and administrator action audit log.",
+      "type": "object",
+      "properties": {
+        "action": { "type": "string" },
+        "performedBy": { "type": "string" },
+        "targetUser": { "type": "string" },
+        "timestamp": { "type": "object" }
+      },
+      "required": ["action", "performedBy"]
+    },
+    "PromoRedemption": {
+      "title": "Promo Redemption",
+      "description": "Server-only per-user promo redemption lock.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "promoCode": { "type": "string" },
+        "redeemedAt": { "type": "string" }
+      },
+      "required": ["userId", "promoCode"]
+    },
     "AppConfig": {
       "title": "App Config",
       "description": "Global application configuration.",
       "type": "object",
       "properties": {
-        "featuredSampleSiteId": { "type": "string" }
+        "featuredSampleSiteId": { "type": "string" },
+        "price10Guests": { "type": "number" },
+        "price20Guests": { "type": "number" },
+        "price50Guests": { "type": "number" },
+        "price100Guests": { "type": "number" }
       }
     },
     "UserProfile": {
@@ -113,7 +233,7 @@
     },
     "Plan": {
       "title": "Plan",
-      "description": "Premium tier or subscription plan constraints.",
+      "description": "Subscription plan constraints.",
       "type": "object",
       "properties": {
         "id": { "type": "string" },
@@ -180,6 +300,34 @@
     }
   },
   "firestore": {
+    "/capacity_orders/{orderId}": {
+      "schema": "CapacityOrder",
+      "description": "Per-event guest capacity package orders (server-written only)."
+    },
+    "/capacity_transactions/{txId}": {
+      "schema": "CapacityTransaction",
+      "description": "Immutable capacity and payment audit ledger (server-written only)."
+    },
+    "/wedding_counters/{weddingId}": {
+      "schema": "WeddingCounter",
+      "description": "Server-only transactional lock and sequential guest ID counter."
+    },
+    "/payment_references/{refId}": {
+      "schema": "PaymentReference",
+      "description": "Server-only reference uniqueness lock."
+    },
+    "/idempotency_keys/{keyId}": {
+      "schema": "IdempotencyKey",
+      "description": "Server-only request idempotency lock."
+    },
+    "/audit_logs/{logId}": {
+      "schema": "AuditLog",
+      "description": "Server-only administrator action audit logs."
+    },
+    "/promo_redemptions/{redemptionId}": {
+      "schema": "PromoRedemption",
+      "description": "Server-only promo redemption uniqueness records."
+    },
     "/gift_claims/{claimId}": {
       "schema": "GiftClaim",
       "description": "Claims and reservations for physical wedding gifts."
@@ -218,7 +366,7 @@
     },
     "/plans/{planId}": {
       "schema": "Plan",
-      "description": "Premium tier/subscription configurations."
+      "description": "Subscription tier configurations."
     },
     "/payments/{paymentId}": {
       "schema": "Payment",

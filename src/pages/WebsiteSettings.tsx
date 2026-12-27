@@ -36,7 +36,8 @@ import { useDeveloperSettings } from '@/lib/developerSettings';
 import { DEFAULT_SETTINGS, PALETTES, FONT_PACKS } from '@/lib/settings';
 import { TEMPLATE_1_IMAGES, getTemplate1DefaultPages } from '@/lib/templates/template1';
 import { isSuperAdmin, syncUserProfile } from '@/lib/userProfile';
-import { getUserMaxPax, getPlanLimit, PLAN_FEATURES } from '@/lib/limits';
+import { getUserMaxPax, getEventMaxPax, getPlanLimit, PLAN_FEATURES } from '@/lib/limits';
+import { CapacityUpgradeModal } from '@/components/CapacityUpgradeModal';
 import { FloatingMessengerButton } from '@/components/FloatingMessengerButton';
 import { Footer } from '@/components/Footer';
 
@@ -1494,10 +1495,11 @@ export function WebsiteSettings() {
   const [pricingData, setPricingData] = useState<any>(null);
   
   // Dynamic Pricing Settings loaded from globals/app_config
-  const [price10Guests, setPrice10Guests] = useState<number>(50);
-  const [price20Guests, setPrice20Guests] = useState<number>(100);
-  const [price50Guests, setPrice50Guests] = useState<number>(150);
-  const [price100Guests, setPrice100Guests] = useState<number>(250);
+  const [price10Guests, setPrice10Guests] = useState<number>(80);
+  const [price20Guests, setPrice20Guests] = useState<number>(150);
+  const [price50Guests, setPrice50Guests] = useState<number>(300);
+  const [price100Guests, setPrice100Guests] = useState<number>(500);
+  const [weddingCapacityDoc, setWeddingCapacityDoc] = useState<any>(null);
   const [filterStatus, setFilterStatus] = useState<'all' | 'yes' | 'no' | 'N/A' | 'Invalid'>('all');
   const [sortField, setSortField] = useState<'id' | 'name' | 'attendance' | 'group' | 'createdAt'>('name');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
@@ -1747,6 +1749,19 @@ export function WebsiteSettings() {
     }
   }, [user]);
 
+  // Fetch Event Document for per-event active guest capacity package
+  useEffect(() => {
+    if (!weddingId) return;
+    const unsub = onSnapshot(doc(db, 'weddings', weddingId), (snap) => {
+      if (snap.exists()) {
+        setWeddingCapacityDoc(snap.data());
+      } else {
+        setWeddingCapacityDoc(null);
+      }
+    });
+    return () => unsub();
+  }, [weddingId]);
+
   // Fetch subscription plans
   useEffect(() => {
     const unsub = onSnapshot(collection(db, 'plans'), (snap) => {
@@ -1928,27 +1943,27 @@ export function WebsiteSettings() {
 
       setIsSubmittingCheckout(true);
       try {
-        // Prevent duplicate orders
-        const pendingQuery = query(collection(db, 'payments'), where('userId', '==', user.uid), where('status', '==', 'pending'));
-        const pendingSnap = await getDocs(pendingQuery);
-        if (!pendingSnap.empty) {
-          alert('You already have a pending upgrade request. Please wait for the admin to approve it.');
-          return;
-        }
-
-        await addDoc(collection(db, 'payments'), {
-          userId: user.uid,
-          userEmail: user.email,
-          userName: user.displayName || `${checkoutPlan.charAt(0).toUpperCase() + checkoutPlan.slice(1)} User`,
-          amount: finalPrice,
-          plan: checkoutPlan,
-          status: 'pending',
-          paymentMethod: 'gcash',
-          referenceNo: checkoutRefNo.trim(),
-          paymentProofUrl: checkoutProofUrl,
-          promoCode: promoCode || null,
-          createdAt: new Date().toISOString()
+        const idToken = await user.getIdToken();
+        const idempotencyKey = `plan-${(typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36)).replace(/[^a-zA-Z0-9_\-]/g, '')}`;
+        const res = await fetch('/api/orders/plan-upgrade', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${idToken}`,
+          },
+          body: JSON.stringify({
+            planId: 'standard',
+            paymentMethod: 'gcash',
+            referenceNo: checkoutRefNo.trim(),
+            paymentProofUrl: checkoutProofUrl.trim(),
+            promoCode: promoCode?.trim() || undefined,
+            idempotencyKey,
+          }),
         });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.error || 'Failed to submit upgrade payment reference.');
+        }
 
         alert('Your upgrade payment request has been submitted! Our admin will review and approve it shortly.');
         setCheckoutPlan(null);
@@ -1956,9 +1971,9 @@ export function WebsiteSettings() {
         setCheckoutProofUrl('');
         setCheckoutRefNo('');
         setIsUpgradeModalOpen(false);
-      } catch (err) {
+      } catch (err: any) {
         console.error('Failed to submit upgrade payment reference:', err);
-        alert('Failed to submit. Please try again.');
+        alert(err?.message || 'Failed to submit. Please try again.');
       } finally {
         setIsSubmittingCheckout(false);
       }
@@ -1976,7 +1991,7 @@ export function WebsiteSettings() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  const guestLimit = getUserMaxPax(userProfile, plans);
+  const guestLimit = getEventMaxPax(userProfile, weddingCapacityDoc, plans);
   const isLimitReached = rsvps.length >= guestLimit;
 
   const isFreeAccount = !userProfile || userProfile?.role === 'free';
@@ -2614,113 +2629,49 @@ const setCustomPages = React.useCallback((updater: (prev: any[]) => any[]) => {
       let duplicateCount = 0;
       let errorList: string[] = [];
 
-      // Find the current highest serial Guest-XXX ID
-      let maxNum = 0;
-      rsvps.forEach((r) => {
-        if (r.id.startsWith("Guest-")) {
-          const parts = r.id.split("_")[0].split("-");
-          const num = parseInt(parts[1], 10);
-          if (!isNaN(num) && num > maxNum) {
-            maxNum = num;
-          }
-        }
+      // Submit atomically to backend so concurrent/bulk imports can never exceed event capacity
+      if (!user) {
+        alert('You must be signed in to import guests.');
+        setSavingSettings(false);
+        return;
+      }
+
+      const idToken = await user.getIdToken();
+      const apiRes = await fetch('/api/host/rsvps/add', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({
+          weddingId,
+          guests: guestsToImport.map((item) => ({
+            firstName: item.first,
+            lastName: item.last,
+            companionName: item.companion || undefined,
+          })),
+        }),
       });
-      let nextSeqNum = maxNum + 1;
-
-      for (const item of guestsToImport) {
-        try {
+      const apiData = await apiRes.json().catch(() => ({}));
+      if (!apiRes.ok) {
+        if (apiData.code === 'GUEST_LIMIT_REACHED') {
+          setIsPurchaseLimitModalOpen(true);
+          setSavingSettings(false);
+          return;
+        }
+        errorList.push(apiData.error || 'Import rejected by server.');
+      } else {
+        importedCount = apiData.importedCount || 0;
+        duplicateCount = apiData.duplicateCount || 0;
+        partyCreatedCount = (apiData.created || []).length;
+        for (const item of guestsToImport) {
           const mainFullName = `${item.first} ${item.last}`.trim();
-          if (!mainFullName) continue;
-
-          const normName = mainFullName.toLowerCase().replace(/\s+/g, " ");
-          const parts = mainFullName.split(/\s+/);
-          const swappedName = parts.length === 2 ? `${parts[1]} ${parts[0]}`.toLowerCase().replace(/\s+/g, " ") : null;
-
-          // Check if duplicate exists in Firestore or local state (including swapped)
-          const isDuplicate = rsvps.some(r => {
-            const rn = r.name.toLowerCase().replace(/\s+/g, " ");
-            return rn === normName || (swappedName && rn === swappedName);
-          });
-
-          if (isDuplicate) {
-            duplicateCount++;
-            continue;
-          }
-
-          // Ensure main guest is in the textual guestList
-          if (!currentLines.some(l => l.toLowerCase() === mainFullName.toLowerCase())) {
+          if (mainFullName && !currentLines.some(l => l.toLowerCase() === mainFullName.toLowerCase())) {
             currentLines.push(mainFullName);
           }
-
-          // Shared group name if companion exists
-          const sharedGroupName = item.companion ? mainFullName : "";
-
-          // Create main guest document in Firestore with sequential ID
-          const finalGuestId = `Guest-${String(nextSeqNum).padStart(3, '0')}`;
-          const mainDocId = `${finalGuestId}_${weddingId}`;
-          nextSeqNum++;
-
-          await setDoc(doc(db, "rsvps", mainDocId), {
-            id: mainDocId,
-            guestId: finalGuestId,
-            name: mainFullName,
-            normalizedName: normName,
-            attendance: "N/A",
-            message: "",
-            group: sharedGroupName,
-            weddingId: weddingId,
-            ownerId: settings?.ownerId || user?.uid || "",
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-            isPlusOne: false
-          });
-          
-          importedCount++;
-          partyCreatedCount++;
-
-          // Handle companion if provided
-          if (item.companion) {
-            const compFullName = item.companion.trim();
-            if (compFullName) {
-              const compNorm = compFullName.toLowerCase().replace(/\s+/g, " ");
-              const compParts = compFullName.split(/\s+/);
-              const compSwapped = compParts.length === 2 ? `${compParts[1]} ${compParts[0]}`.toLowerCase().replace(/\s+/g, " ") : null;
-
-              const isCompDuplicate = rsvps.some(r => {
-                const rn = r.name.toLowerCase().replace(/\s+/g, " ");
-                return rn === compNorm || (compSwapped && rn === compSwapped);
-              });
-
-              if (!isCompDuplicate) {
-                if (!currentLines.some(l => l.toLowerCase() === compFullName.toLowerCase())) {
-                  currentLines.push(compFullName);
-                }
-
-                const finalCompId = `Guest-${String(nextSeqNum).padStart(3, '0')}`;
-                const compDocId = `${finalCompId}_${weddingId}`;
-                nextSeqNum++;
-
-                await setDoc(doc(db, "rsvps", compDocId), {
-                  id: compDocId,
-                  guestId: finalCompId,
-                  name: compFullName,
-                  normalizedName: compNorm,
-                  attendance: "N/A",
-                  message: "",
-                  group: sharedGroupName,
-                  weddingId: weddingId,
-                  ownerId: settings?.ownerId || user?.uid || "",
-                  createdAt: serverTimestamp(),
-                  updatedAt: serverTimestamp(),
-                  isPlusOne: true,
-                  companionOf: mainFullName
-                });
-                importedCount++;
-              }
-            }
+          if (item.companion && !currentLines.some(l => l.toLowerCase() === item.companion!.trim().toLowerCase())) {
+            currentLines.push(item.companion.trim());
           }
-        } catch (itemErr: any) {
-          errorList.push(`${item.first} ${item.last}: ${itemErr.message || 'Unknown error'}`);
         }
       }
 
@@ -3269,41 +3220,45 @@ const setCustomPages = React.useCallback((updater: (prev: any[]) => any[]) => {
 
     try {
       setSavingSettings(true);
+      if (!user) {
+        alert('You must be signed in to add guests.');
+        return;
+      }
 
-      // Find next systematic Guest ID (oldest to newest sequential based on existing Guest-XXX format)
-      let maxNum = 0;
-      rsvps.forEach((r) => {
-        if (r.id.startsWith("Guest-")) {
-          const parts = r.id.split("_")[0].split("-");
-          const num = parseInt(parts[1], 10);
-          if (!isNaN(num) && num > maxNum) {
-            maxNum = num;
-          }
-        }
-      });
-      let nextNum = maxNum + 1;
-      const nextGuestId = `Guest-${String(nextNum).padStart(3, '0')}`;
-      const firestoreDocId = `${nextGuestId}_${weddingId}`;
-
-      // If there is a companion or group entered, set effective group
       const effectiveGroup = newGuestGroup.trim() || (newCompanionName.trim() ? trimmedName : "");
       const cleanTable = newGuestTable.trim();
+      const idToken = await user.getIdToken();
 
-      await setDoc(doc(db, 'rsvps', firestoreDocId), {
-        id: firestoreDocId,
-        guestId: nextGuestId,
-        name: trimmedName,
-        normalizedName: normInput,
-        attendance: 'N/A',
-        message: '',
-        group: effectiveGroup || deleteField(),
-        ...(cleanTable ? { tableNo: cleanTable, placement: cleanTable } : {}),
-        isVip: newGuestIsVip || cleanTable.startsWith('vip_'),
-        weddingId,
-        ownerId: user?.uid,
-        createdAt: serverTimestamp(),
-        isPlusOne: false
+      const res = await fetch('/api/host/rsvps/add', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({
+          weddingId,
+          guests: [
+            {
+              firstName: newFirstName.trim(),
+              lastName: newLastName.trim(),
+              companionName: newCompanionName.trim() || undefined,
+              group: effectiveGroup || undefined,
+              tableNo: cleanTable || undefined,
+              isVip: newGuestIsVip || cleanTable.startsWith('vip_'),
+              attendance: 'N/A',
+            },
+          ],
+        }),
       });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (data.code === 'GUEST_LIMIT_REACHED') {
+          setIsPurchaseLimitModalOpen(true);
+          return;
+        }
+        throw new Error(data.error || 'Failed to add guest.');
+      }
 
       let currentLines = settings?.guestList 
         ? settings.guestList.split(/\r?\n/).map((l: string) => l.trim()).filter(Boolean) 
@@ -3311,34 +3266,8 @@ const setCustomPages = React.useCallback((updater: (prev: any[]) => any[]) => {
       if (!currentLines.some((l: string) => l.toLowerCase() === trimmedName.toLowerCase())) {
         currentLines.push(trimmedName);
       }
-
-      if (newCompanionName.trim()) {
-        const compName = newCompanionName.trim();
-        const compNorm = compName.toLowerCase().replace(/\s+/g, " ");
-        nextNum++;
-        const compGuestId = `Guest-${String(nextNum).padStart(3, '0')}`;
-        const compDocId = `${compGuestId}_${weddingId}`;
-
-        await setDoc(doc(db, 'rsvps', compDocId), {
-          id: compDocId,
-          guestId: compGuestId,
-          name: compName,
-          normalizedName: compNorm,
-          attendance: 'N/A',
-          message: '',
-          group: effectiveGroup || deleteField(),
-          ...(cleanTable ? { tableNo: cleanTable, placement: cleanTable } : {}),
-          isVip: newGuestIsVip || cleanTable.startsWith('vip_'),
-          weddingId,
-          ownerId: user?.uid,
-          createdAt: serverTimestamp(),
-          isPlusOne: true,
-          companionOf: trimmedName
-        });
-
-        if (!currentLines.some((l: string) => l.toLowerCase() === compName.toLowerCase())) {
-          currentLines.push(compName);
-        }
+      if (newCompanionName.trim() && !currentLines.some((l: string) => l.toLowerCase() === newCompanionName.trim().toLowerCase())) {
+        currentLines.push(newCompanionName.trim());
       }
 
       const updatedGuestList = currentLines.join('\n');
@@ -3354,8 +3283,8 @@ const setCustomPages = React.useCallback((updater: (prev: any[]) => any[]) => {
       setNewGuestIsVip(false);
       setIsAddGuestModalOpen(false);
       setSuccessToastMessage(`Successfully added "${trimmedName}" ${newCompanionName.trim() ? 'and companion ' : ''}to guest list.`);
-    } catch (error) {
-      handleFirestoreError(error, OperationType.CREATE, 'rsvps');
+    } catch (error: any) {
+      alert(error?.message || 'Failed to add guest.');
     } finally {
       setSavingSettings(false);
     }
@@ -5120,7 +5049,7 @@ const setCustomPages = React.useCallback((updater: (prev: any[]) => any[]) => {
             </div>
           ) : activeTab === 'seating' ? (
             /* ══ SEATING TAB ══ */
-            <div className="bg-[#FFFEFB] p-8 md:p-12 shadow-2xs border border-[#D6D0C4] rounded-sm">
+            <div className="bg-[#FFFEFB] p-6 md:p-10 shadow-2xs border border-[#D6D0C4] rounded-sm">
               <SeatingManager 
                 rsvps={rsvps} 
                 setRsvps={setRsvps} 
@@ -7603,85 +7532,14 @@ const setCustomPages = React.useCallback((updater: (prev: any[]) => any[]) => {
         )}
       </AnimatePresence>
 
-      {/* PURCHASE LIMIT MODAL */}
-      <AnimatePresence>
-        {isPurchaseLimitModalOpen && (
-          <div className="fixed inset-0 z-[300] flex items-center justify-center p-4">
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setIsPurchaseLimitModalOpen(false)}
-              className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-            />
-
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 10 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 10 }}
-              className="bg-[#FFFEFB] border border-[#D6D0C4] max-w-md w-full relative z-[310] shadow-2xl overflow-hidden font-sans rounded-sm"
-            >
-              <div className="p-8 border-b border-[#D6D0C4]/60 flex items-center justify-between">
-                <div>
-                  <p className="text-[10px] uppercase font-bold tracking-widest text-[#C55221] mb-1">Boost Guest Capacity</p>
-                  <h3 className="font-display-impeccable font-bold text-2xl text-[#1A1715]">Increase Guest Limit</h3>
-                </div>
-                <button
-                  onClick={() => setIsPurchaseLimitModalOpen(false)}
-                  className="p-2 hover:bg-[#EFECE5] rounded-full text-[#524C44]/75 hover:text-[#1A1715] border-none cursor-pointer bg-transparent"
-                >
-                  <X size={20} />
-                </button>
-              </div>
-
-              <div className="p-8 space-y-8">
-                <div className="space-y-4">
-                  <p className="text-[10px] uppercase tracking-widest text-[#524C44] font-bold mb-4">Choose Package</p>
-                  <div className="grid grid-cols-2 gap-4">
-                    {[
-                      { guests: 10, price: price10Guests },
-                      { guests: 20, price: price20Guests },
-                      { guests: 50, price: price50Guests },
-                      { guests: 100, price: price100Guests }
-                    ].map((pkg) => (
-                      <button
-                        key={pkg.guests}
-                        onClick={() => setSelectedLimitPackage(pkg)}
-                        className={`p-4 border rounded-sm transition-all text-left cursor-pointer ${
-                          selectedLimitPackage?.guests === pkg.guests 
-                            ? 'border-[#C55221] bg-[#C55221]/5 ring-1 ring-[#C55221]' 
-                            : 'border-[#D6D0C4] hover:border-[#C55221]/50 bg-[#F8F6F1]'
-                        }`}
-                      >
-                        <p className="text-sm font-bold text-[#1A1715] tabular-nums">+{pkg.guests} Guests</p>
-                        <p className="text-[10px] text-[#524C44] uppercase tracking-widest font-bold mt-1 tabular-nums">₱{pkg.price} PHP</p>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="space-y-4 font-sans">
-                  <button
-                    onClick={() => {
-                      if (!selectedLimitPackage) return;
-                      const message = `Hello Admin, I would like to pay for an Additional Guest Capacity Limit (+${selectedLimitPackage.guests} guests) for ₱${selectedLimitPackage.price} PHP.\n\nItem: Guest Limit Add-On (+${selectedLimitPackage.guests} Guests)\nAmount: ₱${selectedLimitPackage.price} PHP\nWebsite ID: ${weddingId}\nEmail: ${user?.email || 'N/A'}\nUser ID: ${user?.uid || 'N/A'}`;
-                      const messengerUrl = `https://m.me/977746092094010?text=${encodeURIComponent(message)}`;
-                      window.open(messengerUrl, '_blank');
-                    }}
-                    disabled={!selectedLimitPackage}
-                    className="w-full bg-[#C55221] hover:bg-[#9F3E16] text-white py-5 text-[10px] uppercase font-extrabold tracking-[0.2em] transition-all rounded-sm shadow-xl flex items-center justify-center gap-3 disabled:opacity-50 disabled:cursor-not-allowed border-none cursor-pointer"
-                  >
-                    Message SuperAdmin to Pay
-                  </button>
-                  <p className="text-[9px] text-[#524C44]/75 text-center font-medium uppercase tracking-widest leading-loose">
-                    Payments are handled manually via Messenger.<br />Include your package choice in the message.
-                  </p>
-                </div>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+      {/* PURCHASE LIMIT MODAL (Server-Verified, Per-Event, Idempotent) */}
+      <CapacityUpgradeModal
+        isOpen={isPurchaseLimitModalOpen}
+        onClose={() => setIsPurchaseLimitModalOpen(false)}
+        weddingId={weddingId}
+        coupleNames={settings?.coupleNames}
+        userEmail={user?.email}
+      />
 
       {savingSettings && (
         <div className="fixed inset-0 bg-white/70 backdrop-blur-[2px] z-[200] flex flex-col items-center justify-center animate-in fade-in duration-300">

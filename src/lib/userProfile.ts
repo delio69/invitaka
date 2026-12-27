@@ -15,24 +15,26 @@ export interface UserProfile {
   maxWebsites?: number;
 }
 
-export const SUPERADMIN_UIDS = ['7LWyi7knpGa4YQ1MdRu9p3xyXdl1'];
+export const SUPERADMIN_UIDS = ['NVAOxUq8EER3UrqbCGj4dV2LvL92'];
 
-let isLocalAdminInSession = false;
+// In-memory only cache set strictly after verifying /admins/{uid} in Firestore.
+// Never read or trust admin status from localStorage/sessionStorage.
+let verifiedAdminUidInSession: string | null = null;
 
-export function setLocalAdminInSession(val: boolean) {
-  isLocalAdminInSession = val;
+export function setLocalAdminInSession(val: boolean, uid?: string | null) {
+  if (val && uid) {
+    verifiedAdminUidInSession = uid;
+  } else {
+    verifiedAdminUidInSession = null;
+  }
   try {
-    if (val) {
-      localStorage.setItem('invitaka_isAdmin', 'true');
-    } else {
-      localStorage.removeItem('invitaka_isAdmin');
-    }
+    localStorage.removeItem('invitaka_isAdmin');
   } catch (e) {}
 }
 
-// Automatically clear the local administration state on Firebase signOut/auth changes
+// Automatically clear the in-memory administration state on Firebase signOut/auth changes
 onAuthStateChanged(auth, (authUser) => {
-  if (!authUser) {
+  if (!authUser || (verifiedAdminUidInSession && authUser.uid !== verifiedAdminUidInSession)) {
     setLocalAdminInSession(false);
   }
 });
@@ -40,17 +42,11 @@ onAuthStateChanged(auth, (authUser) => {
 export function isSuperAdmin(email: string | null | undefined, uid?: string | null | undefined): boolean {
   const currentUid = uid || auth.currentUser?.uid;
   if (!currentUid) {
-    try { localStorage.removeItem('invitaka_isAdmin'); } catch (e) {}
     return false;
   }
-  
-  if (isLocalAdminInSession) return true;
-  try {
-    if (localStorage.getItem('invitaka_isAdmin') === 'true') {
-      return true;
-    }
-  } catch (e) {}
-  
+  if (verifiedAdminUidInSession && verifiedAdminUidInSession === currentUid) {
+    return true;
+  }
   return SUPERADMIN_UIDS.includes(currentUid);
 }
 
@@ -66,7 +62,7 @@ export async function getUserProfile(uid: string): Promise<UserProfile | null> {
   try {
     const adminSnap = await getDoc(doc(db, 'admins', uid));
     if (adminSnap.exists()) {
-      setLocalAdminInSession(true);
+      setLocalAdminInSession(true, uid);
       return {
         uid,
         role: 'superadmin',
@@ -103,7 +99,7 @@ export async function syncUserProfile(user: User, createIfMissing: boolean = tru
     const adminSnap = await getDoc(adminDocRef);
     if (adminSnap.exists()) {
       isAdmin = true;
-      setLocalAdminInSession(true);
+      setLocalAdminInSession(true, user.uid);
     }
   } catch (err) {
     console.warn("Sync: Error reading admin collection, falling back.", err);
@@ -111,7 +107,7 @@ export async function syncUserProfile(user: User, createIfMissing: boolean = tru
 
   if (!isAdmin && isSuperAdmin(user.email, user.uid)) {
     isAdmin = true;
-    setLocalAdminInSession(true);
+    setLocalAdminInSession(true, user.uid);
   }
 
   // 2. If the user is a superadmin, return early and bypass /users collection writes
