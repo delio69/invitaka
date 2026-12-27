@@ -10,6 +10,7 @@ import { onAuthStateChanged, User } from 'firebase/auth';
 import { doc, collection, query, where, onSnapshot, getDoc, getDocs } from 'firebase/firestore';
 import { isSuperAdmin } from '@/lib/userProfile';
 import { PLAN_FEATURES } from '@/lib/limits';
+import { getWeeklyHeroContent, getMsUntilNextPhilippineMonday } from '@/lib/weeklyHeadlines';
 import { getTemplate1DefaultPages } from '@/lib/templates/template1';
 import editorialHeroImg from '@/assets/images/editorial_wedding_hero_1797870973707.jpg';
 import editorialStationeryImg from '@/assets/images/editorial_wedding_stationery_1797870973210.jpg';
@@ -25,6 +26,22 @@ export function MarketingHome() {
   const [heroActiveIndex, setHeroActiveIndex] = useState(0);
   const [pricingData, setPricingData] = useState<any>(null);
   const [headerScrolled, setHeaderScrolled] = useState(false);
+  const [weeklyHero, setWeeklyHero] = useState(() => getWeeklyHeroContent());
+
+  useEffect(() => {
+    let timeoutId: number;
+    const scheduleNextRotation = () => {
+      const msUntilNext = getMsUntilNextPhilippineMonday();
+      // Cap single timer at 24h to stay within JS 32-bit setTimeout bounds
+      const delay = Math.min(msUntilNext + 1000, 24 * 60 * 60 * 1000);
+      timeoutId = window.setTimeout(() => {
+        setWeeklyHero(getWeeklyHeroContent());
+        scheduleNextRotation();
+      }, delay);
+    };
+    scheduleNextRotation();
+    return () => window.clearTimeout(timeoutId);
+  }, []);
 
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
   const [showPrivacyModal, setShowPrivacyModal] = useState(false);
@@ -89,7 +106,7 @@ export function MarketingHome() {
   }, []);
 
   useEffect(() => {
-    document.title = 'invitado — Wedding Invitations & RSVP Studio';
+    document.title = 'invitado — Kayo sa "I Do," Kami sa RSVP';
     const handleScroll = () => {
       setScrollY(window.scrollY);
       setHeaderScrolled(window.scrollY > 20);
@@ -402,16 +419,16 @@ export function MarketingHome() {
         <div className="max-w-6xl mx-auto">
           <div className="max-w-3xl mx-auto text-center">
             <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-[#C55221] font-semibold mb-4">
-              Editorial Wedding Invitation Studio
+              {weeklyHero.eyebrow}
             </p>
             <h1
               className="font-display-impeccable font-bold text-[#1A1715] leading-[1.04] tracking-tight mb-6"
               style={{ fontSize: 'clamp(2.5rem, 5.2vw, 4.5rem)' }}
             >
-              Your wedding story, composed for every guest.
+              {weeklyHero.headline}
             </h1>
             <p className="text-base md:text-lg text-[#524C44] max-w-xl mx-auto leading-relaxed mb-8">
-              Build multi-page wedding invitations, collect real-time RSVPs, and manage table seating and venue check-ins from one studio.
+              {weeklyHero.description}
             </p>
 
             <div className="flex flex-col sm:flex-row items-center justify-center gap-3 mb-8">

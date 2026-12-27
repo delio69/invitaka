@@ -731,95 +731,100 @@ export function SeatingManager({ rsvps, setRsvps, weddingId, settings }: Seating
     return matched;
   };
 
-  // Build unified seating export rows (grouped by table, without Status or Analytics; companions nested under owner)
-  const buildSeatingExportRows = () => {
-    const rows: {
-      tableNumber: string;
-      fullName: string;
-      companionLines: string[];
-      group: string;
+  // Build seating export grouped per table (companions nested under owner; shared emittedIds prevents duplicates)
+  const buildGroupedSeatingExport = () => {
+    const groups: {
+      tableTitle: string;
+      guestCount: number;
+      rows: {
+        fullName: string;
+        companionLines: string[];
+        group: string;
+      }[];
     }[] = [];
 
     const emittedIds = new Set<string>();
 
-    tables.forEach(([tableKey, guests]) => {
-      const tableLabel = formatTableNo(tableKey);
-      guests.forEach((guest) => {
+    const buildRowsForGuestList = (guestList: any[], tableKey: string | null) => {
+      const rows: {
+        fullName: string;
+        companionLines: string[];
+        group: string;
+      }[] = [];
+      let totalPax = 0;
+
+      guestList.forEach((guest) => {
         if (emittedIds.has(guest.id)) return;
 
         if (!guest.isPlusOne) {
           emittedIds.add(guest.id);
+          totalPax += 1;
           const allCompanions = getLinkedCompanions(guest).filter((c) => c.attendance !== 'no');
           const companionLines: string[] = [];
 
           allCompanions.forEach((comp) => {
             const compTableKey = resolveGuestTableKey(comp);
-            if (!compTableKey || compTableKey === tableKey) {
+            const belongsHere = tableKey
+              ? !compTableKey || compTableKey === tableKey
+              : !compTableKey;
+            if (belongsHere && (!comp.id || !emittedIds.has(comp.id))) {
               if (comp.id) emittedIds.add(comp.id);
               companionLines.push(formatNameLastFirst(comp.name));
+              totalPax += 1;
             }
           });
 
           rows.push({
-            tableNumber: tableLabel,
             fullName: `${formatNameLastFirst(guest.name)}${guest.isVip ? ' (VIP)' : ''}`,
             companionLines,
             group: guest.group || '—',
           });
         } else {
           emittedIds.add(guest.id);
+          totalPax += 1;
           const parent = findParentGuest(guest);
-          const parentName = parent?.name || (guest.companionOf ? String(guest.companionOf).replace(/\s+Group$/i, '').trim() : '');
+          const parentName =
+            parent?.name ||
+            (guest.companionOf ? String(guest.companionOf).replace(/\s+Group$/i, '').trim() : '');
           rows.push({
-            tableNumber: tableLabel,
             fullName: formatNameLastFirst(guest.name),
-            companionLines: [parentName ? `Companion of ${formatNameLastFirst(parentName)}` : 'Companion'],
+            companionLines: [
+              parentName ? `Companion of ${formatNameLastFirst(parentName)}` : 'Companion',
+            ],
             group: guest.group || parent?.group || '—',
           });
         }
       });
-    });
 
-    // Include unassigned confirmed guests and their companions
-    unassignedGuests.forEach((guest) => {
-      if (emittedIds.has(guest.id)) return;
+      return { rows, totalPax };
+    };
 
-      if (!guest.isPlusOne) {
-        emittedIds.add(guest.id);
-        const allCompanions = getLinkedCompanions(guest).filter((c) => c.attendance !== 'no');
-        const companionLines: string[] = [];
-
-        allCompanions.forEach((comp) => {
-          const compTableKey = resolveGuestTableKey(comp);
-          if (!compTableKey && (!comp.id || !emittedIds.has(comp.id))) {
-            if (comp.id) emittedIds.add(comp.id);
-            companionLines.push(formatNameLastFirst(comp.name));
-          }
-        });
-
-        rows.push({
-          tableNumber: 'Unassigned',
-          fullName: `${formatNameLastFirst(guest.name)}${guest.isVip ? ' (VIP)' : ''}`,
-          companionLines,
-          group: guest.group || '—',
-        });
-      } else {
-        emittedIds.add(guest.id);
-        const parent = findParentGuest(guest);
-        const parentName = parent?.name || (guest.companionOf ? String(guest.companionOf).replace(/\s+Group$/i, '').trim() : '');
-        rows.push({
-          tableNumber: 'Unassigned',
-          fullName: formatNameLastFirst(guest.name),
-          companionLines: [parentName ? `Companion of ${formatNameLastFirst(parentName)}` : 'Companion'],
-          group: guest.group || parent?.group || '—',
+    tables.forEach(([tableKey, guests]) => {
+      const { rows, totalPax } = buildRowsForGuestList(guests, tableKey);
+      if (rows.length > 0) {
+        groups.push({
+          tableTitle: formatTableNo(tableKey),
+          guestCount: totalPax,
+          rows,
         });
       }
     });
 
-    return rows;
+    if (unassignedGuests.length > 0) {
+      const { rows, totalPax } = buildRowsForGuestList(unassignedGuests, null);
+      if (rows.length > 0) {
+        groups.push({
+          tableTitle: 'Unassigned Guests',
+          guestCount: totalPax,
+          rows,
+        });
+      }
+    }
+
+    return groups;
   };
 
-  // Download Word (.docx) Seating Chart (without Status, Analytics, or Companion column; companions under owner in light gray)
+  // Download Word (.docx) Seating Chart — separated per table
   const handleDownloadWord = async () => {
     setIsGeneratingWord(true);
     try {
@@ -834,110 +839,161 @@ export function SeatingManager({ rsvps, setRsvps, weddingId, settings }: Seating
           })
         : 'Date TBD';
 
-      const exportRows = buildSeatingExportRows();
+      const tableGroups = buildGroupedSeatingExport();
 
-      const titleParagraph = new Paragraph({
-        text: `${eventName} — Table Seating Chart`,
-        heading: HeadingLevel.HEADING_1,
-        alignment: AlignmentType.CENTER,
-        spacing: { after: 120 },
-      });
+      const docChildren: (Paragraph | Table)[] = [
+        new Paragraph({
+          text: `${eventName} — Table Seating Chart`,
+          heading: HeadingLevel.HEADING_1,
+          alignment: AlignmentType.CENTER,
+          spacing: { after: 120 },
+        }),
+        new Paragraph({
+          children: [
+            new TextRun({ text: 'Event Date: ', bold: true }),
+            new TextRun({ text: eventDate }),
+          ],
+          alignment: AlignmentType.CENTER,
+          spacing: { after: 280 },
+        }),
+      ];
 
-      const subtitleParagraph = new Paragraph({
-        children: [
-          new TextRun({ text: 'Event Date: ', bold: true }),
-          new TextRun({ text: eventDate }),
-        ],
-        alignment: AlignmentType.CENTER,
-        spacing: { after: 280 },
-      });
+      if (tableGroups.length === 0) {
+        docChildren.push(
+          new Paragraph({
+            children: [
+              new TextRun({
+                text: 'No seated guests available.',
+                italics: true,
+                size: 20,
+                color: '64748B',
+              }),
+            ],
+            alignment: AlignmentType.CENTER,
+            spacing: { before: 240 },
+          })
+        );
+      } else {
+        tableGroups.forEach((tbl, groupIdx) => {
+          const paxLabel = `${tbl.guestCount} ${tbl.guestCount === 1 ? 'guest' : 'guests'}`;
 
-      const tableHeaders = new TableRow({
-        tableHeader: true,
-        children: [
-          new TableCell({
-            children: [new Paragraph({ children: [new TextRun({ text: '#', bold: true, color: 'FFFFFF', size: 18 })] })],
-            shading: { fill: '0F172A', type: ShadingType.CLEAR, color: 'auto' },
-          }),
-          new TableCell({
-            children: [new Paragraph({ children: [new TextRun({ text: 'TABLE NUMBER', bold: true, color: 'FFFFFF', size: 18 })] })],
-            shading: { fill: '0F172A', type: ShadingType.CLEAR, color: 'auto' },
-          }),
-          new TableCell({
-            children: [new Paragraph({ children: [new TextRun({ text: 'FULL NAME', bold: true, color: 'FFFFFF', size: 18 })] })],
-            shading: { fill: '0F172A', type: ShadingType.CLEAR, color: 'auto' },
-          }),
-          new TableCell({
-            children: [new Paragraph({ children: [new TextRun({ text: 'GROUP', bold: true, color: 'FFFFFF', size: 18 })] })],
-            shading: { fill: '0F172A', type: ShadingType.CLEAR, color: 'auto' },
-          }),
-        ],
-      });
-
-      const dataRows =
-        exportRows.length > 0
-          ? exportRows.map((row, idx) => {
-              const bgFill = idx % 2 === 1 ? 'F8FAFC' : 'FFFFFF';
-              const fullNameParagraphs = [
-                new Paragraph({
-                  children: [new TextRun({ text: row.fullName, bold: true, size: 18, color: '0F172A' })],
+          // Dedicated heading for each table (keepNext keeps heading attached to its table)
+          docChildren.push(
+            new Paragraph({
+              heading: HeadingLevel.HEADING_2,
+              keepNext: true,
+              spacing: { before: groupIdx === 0 ? 120 : 360, after: 100 },
+              children: [
+                new TextRun({
+                  text: tbl.tableTitle,
+                  bold: true,
+                  size: 26,
+                  color: '0F172A',
                 }),
-                ...row.companionLines.map(
-                  (compName) =>
-                    new Paragraph({
-                      children: [new TextRun({ text: compName, size: 16, color: '94A3B8' })],
-                      spacing: { before: 40 },
-                    })
-                ),
-              ];
+                new TextRun({
+                  text: `   (${paxLabel})`,
+                  size: 20,
+                  color: '64748B',
+                }),
+              ],
+            })
+          );
 
-              return new TableRow({
+          const tableHeaders = new TableRow({
+            tableHeader: true,
+            children: [
+              new TableCell({
+                width: { size: 8, type: WidthType.PERCENTAGE },
                 children: [
-                  new TableCell({
-                    children: [new Paragraph({ children: [new TextRun({ text: `${idx + 1}`, size: 18 })] })],
-                    shading: { fill: bgFill, type: ShadingType.CLEAR, color: 'auto' },
-                  }),
-                  new TableCell({
-                    children: [new Paragraph({ children: [new TextRun({ text: row.tableNumber, bold: true, size: 18 })] })],
-                    shading: { fill: bgFill, type: ShadingType.CLEAR, color: 'auto' },
-                  }),
-                  new TableCell({
-                    children: fullNameParagraphs,
-                    shading: { fill: bgFill, type: ShadingType.CLEAR, color: 'auto' },
-                  }),
-                  new TableCell({
-                    children: [new Paragraph({ children: [new TextRun({ text: row.group, size: 18 })] })],
-                    shading: { fill: bgFill, type: ShadingType.CLEAR, color: 'auto' },
+                  new Paragraph({
+                    children: [new TextRun({ text: '#', bold: true, color: 'FFFFFF', size: 18 })],
+                    alignment: AlignmentType.CENTER,
                   }),
                 ],
-              });
-            })
-          : [
-              new TableRow({
+                shading: { fill: '0F172A', type: ShadingType.CLEAR, color: 'auto' },
+              }),
+              new TableCell({
+                width: { size: 62, type: WidthType.PERCENTAGE },
                 children: [
-                  new TableCell({
-                    columnSpan: 4,
-                    children: [
-                      new Paragraph({
-                        children: [new TextRun({ text: 'No seated guests available.', italics: true, size: 18 })],
-                        alignment: AlignmentType.CENTER,
-                      }),
-                    ],
+                  new Paragraph({
+                    children: [new TextRun({ text: 'FULL NAME', bold: true, color: 'FFFFFF', size: 18 })],
                   }),
+                ],
+                shading: { fill: '0F172A', type: ShadingType.CLEAR, color: 'auto' },
+              }),
+              new TableCell({
+                width: { size: 30, type: WidthType.PERCENTAGE },
+                children: [
+                  new Paragraph({
+                    children: [new TextRun({ text: 'GROUP', bold: true, color: 'FFFFFF', size: 18 })],
+                  }),
+                ],
+                shading: { fill: '0F172A', type: ShadingType.CLEAR, color: 'auto' },
+              }),
+            ],
+          });
+
+          const dataRows = tbl.rows.map((row, idx) => {
+            const bgFill = idx % 2 === 1 ? 'F8FAFC' : 'FFFFFF';
+            const fullNameParagraphs = [
+              new Paragraph({
+                children: [
+                  new TextRun({ text: row.fullName, bold: true, size: 18, color: '0F172A' }),
                 ],
               }),
+              ...row.companionLines.map(
+                (compName) =>
+                  new Paragraph({
+                    children: [new TextRun({ text: compName, size: 16, color: '94A3B8' })],
+                    spacing: { before: 40 },
+                  })
+              ),
             ];
 
-      const seatingTable = new Table({
-        width: { size: 100, type: WidthType.PERCENTAGE },
-        rows: [tableHeaders, ...dataRows],
-      });
+            return new TableRow({
+              children: [
+                new TableCell({
+                  width: { size: 8, type: WidthType.PERCENTAGE },
+                  children: [
+                    new Paragraph({
+                      children: [new TextRun({ text: `${idx + 1}`, size: 18, color: '475569' })],
+                      alignment: AlignmentType.CENTER,
+                    }),
+                  ],
+                  shading: { fill: bgFill, type: ShadingType.CLEAR, color: 'auto' },
+                }),
+                new TableCell({
+                  width: { size: 62, type: WidthType.PERCENTAGE },
+                  children: fullNameParagraphs,
+                  shading: { fill: bgFill, type: ShadingType.CLEAR, color: 'auto' },
+                }),
+                new TableCell({
+                  width: { size: 30, type: WidthType.PERCENTAGE },
+                  children: [
+                    new Paragraph({
+                      children: [new TextRun({ text: row.group, size: 18, color: '334155' })],
+                    }),
+                  ],
+                  shading: { fill: bgFill, type: ShadingType.CLEAR, color: 'auto' },
+                }),
+              ],
+            });
+          });
+
+          docChildren.push(
+            new Table({
+              width: { size: 100, type: WidthType.PERCENTAGE },
+              rows: [tableHeaders, ...dataRows],
+            })
+          );
+        });
+      }
 
       const wordDoc = new Document({
         sections: [
           {
             properties: {},
-            children: [titleParagraph, subtitleParagraph, seatingTable],
+            children: docChildren,
           },
         ],
       });
