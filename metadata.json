@@ -1,0 +1,8 @@
+{
+  "name": "invitado",
+  "description": "A wedding invitation and RSVP portal with an immersive digital experience.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

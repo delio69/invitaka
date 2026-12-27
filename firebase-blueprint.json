@@ -1,0 +1,236 @@
+{
+  "entities": {
+    "Wedding": {
+      "title": "Wedding",
+      "description": "Metadata for a wedding website instance.",
+      "type": "object",
+      "properties": {
+        "coupleNames": { "type": "string" },
+        "weddingDate": { "type": "string" },
+        "templateId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "createdAt": { "type": "object" },
+        "slug": { "type": "string" },
+        "heroImage": { "type": "string" },
+        "isPublished": { "type": "boolean" },
+        "migrated": { "type": "boolean" }
+      },
+      "required": ["ownerId"]
+    },
+    "RSVP": {
+      "title": "RSVP",
+      "description": "Guest response to the wedding invitation.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "attendance": { "type": "string", "enum": ["yes", "no", "N/A"] },
+        "guests": { "type": "number" },
+        "message": { "type": "string" },
+        "dietary": { "type": "string" },
+        "weddingId": { "type": "string" },
+        "createdAt": { "type": "object" }
+      },
+      "required": ["name", "weddingId"]
+    },
+    "Admin": {
+      "title": "Admin",
+      "description": "Authorized administrator.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string" },
+        "role": { "type": "string", "enum": ["owner", "collaborator"] }
+      },
+      "required": ["email"]
+    },
+    "Settings": {
+      "title": "Settings",
+      "description": "Global website configuration and content.",
+      "type": "object",
+      "properties": {
+        "coupleNames": { "type": "string" },
+        "weddingDate": { "type": "string" },
+        "heroImage": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "slug": { "type": "string" },
+        "isPublished": { "type": "boolean" },
+        "customPages": { "type": "array", "items": { "type": "object" } },
+        "menuLabels": { "type": "object" },
+        "guestList": { "type": "string" },
+        "mediaLibrary": { "type": "array", "items": { "type": "string" } },
+        "urls": { "type": "array", "items": { "type": "string" } },
+        "content": { "type": "string" }
+      }
+    },
+    "DeveloperSettings": {
+      "title": "Developer Settings",
+      "description": "Global developer configurations for the user account.",
+      "type": "object",
+      "properties": {
+        "cloudinaryCloudName": { "type": "string" },
+        "cloudinaryUploadPreset": { "type": "string" }
+      }
+    },
+    "WebsitePurchase": {
+      "title": "Website Purchase",
+      "description": "A request to purchase an additional website slot.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userEmail": { "type": "string" },
+        "amount": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["gcash", "messenger"] },
+        "paymentProofUrl": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["userId", "status", "createdAt"]
+    },
+    "AppConfig": {
+      "title": "App Config",
+      "description": "Global application configuration.",
+      "type": "object",
+      "properties": {
+        "featuredSampleSiteId": { "type": "string" }
+      }
+    },
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Registered user account profile.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "role": { "type": "string", "enum": ["free", "standard", "premium", "superadmin", "owner"] },
+        "planId": { "type": "string" },
+        "status": { "type": "string", "enum": ["active", "suspended"] },
+        "createdAt": { "type": "string" },
+        "lastLogin": { "type": "string" },
+        "maxPax": { "type": "number" },
+        "maxWebsites": { "type": "number" }
+      },
+      "required": ["uid", "email", "role"]
+    },
+    "Plan": {
+      "title": "Plan",
+      "description": "Premium tier or subscription plan constraints.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "maxPax": { "type": "number" },
+        "maxWebsites": { "type": "number" }
+      },
+      "required": ["id", "name", "maxPax", "maxWebsites"]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "User subscription upgrade payments.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userEmail": { "type": "string" },
+        "userName": { "type": "string" },
+        "amount": { "type": "number" },
+        "plan": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "paymentMethod": { "type": "string" },
+        "referenceNo": { "type": "string" },
+        "paymentProofUrl": { "type": "string" },
+        "promoCode": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["userId", "amount", "status"]
+    },
+    "Discount": {
+      "title": "Discount",
+      "description": "Promo codes and discount configuration.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string" },
+        "discount": { "type": "number" },
+        "expiry": { "type": "string" }
+      },
+      "required": ["code", "discount"]
+    },
+    "ZeroAmountUpgrade": {
+      "title": "Zero Amount Upgrade",
+      "description": "Free or promotional website capacity upgrade logs.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "plan": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["userId", "plan"]
+    },
+    "GiftClaim": {
+      "title": "Gift Claim",
+      "description": "Claim or reservation of a physical gift by a guest.",
+      "type": "object",
+      "properties": {
+        "weddingId": { "type": "string" },
+        "itemId": { "type": "string" },
+        "itemName": { "type": "string" },
+        "purchaserName": { "type": "string" },
+        "quantity": { "type": "number" },
+        "createdAt": { "type": "object" }
+      },
+      "required": ["weddingId", "itemId", "purchaserName", "quantity"]
+    }
+  },
+  "firestore": {
+    "/gift_claims/{claimId}": {
+      "schema": "GiftClaim",
+      "description": "Claims and reservations for physical wedding gifts."
+    },
+    "/globals/{configId}": {
+      "schema": "AppConfig",
+      "description": "Global app settings."
+    },
+    "/weddings/{weddingId}": {
+      "schema": "Wedding",
+      "description": "Metadata for wedding sites."
+    },
+    "/rsvps/{rsvpId}": {
+      "schema": "RSVP",
+      "description": "Guest RSVP responses."
+    },
+    "/admins/{adminId}": {
+      "schema": "Admin",
+      "description": "User accounts with administrative privileges."
+    },
+    "/settings/{configId}": {
+      "schema": "Settings",
+      "description": "Global configuration document or media/guest list extensions."
+    },
+    "/developer_settings/{userId}": {
+      "schema": "DeveloperSettings",
+      "description": "User-level developer settings."
+    },
+    "/website_purchases/{purchaseId}": {
+      "schema": "WebsitePurchase",
+      "description": "Requests for additional website slots."
+    },
+    "/users/{uid}": {
+      "schema": "UserProfile",
+      "description": "Registered user account profile records."
+    },
+    "/plans/{planId}": {
+      "schema": "Plan",
+      "description": "Premium tier/subscription configurations."
+    },
+    "/payments/{paymentId}": {
+      "schema": "Payment",
+      "description": "User plan checkout and payment requests."
+    },
+    "/discounts/{discountId}": {
+      "schema": "Discount",
+      "description": "Promotional discounts and codes."
+    },
+    "/zero_amount_upgrades/{upgradeId}": {
+      "schema": "ZeroAmountUpgrade",
+      "description": "Logs of zero-amount / coupon-based user upgrades."
+    }
+  }
+}
