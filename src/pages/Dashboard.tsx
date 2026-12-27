@@ -62,7 +62,7 @@ import { TEMPLATE_1_IMAGES } from '@/lib/templates/template1';
 
 import { WeddingSite } from '@/types';
 import { syncUserProfile, UserProfile } from '@/lib/userProfile';
-import { getUserMaxPax, getUserMaxWebsites } from '@/lib/limits';
+import { getUserMaxPax, getUserMaxWebsites, PLAN_FEATURES } from '@/lib/limits';
 
 /**
  * COLOR + FONT OPTIONS (for step 2)
@@ -2338,10 +2338,10 @@ export function Dashboard() {
                         <div className="mt-4 flex items-baseline">
                           <span className="text-4xl font-extrabold text-[#1A1715]">Free</span>
                         </div>
-                        <p className="mt-3 text-[10px] text-[#1A1715] font-medium leading-relaxed">Perfect for getting started with a beautiful digital invitation.</p>
+                        <p className="mt-3 text-[10px] text-[#1A1715] font-medium leading-relaxed">{PLAN_FEATURES.free.summary}</p>
                       </div>
                       <ul className="space-y-3.5 pt-6 border-t border-[#D6D0C4]/60">
-                        {['Standard templates (2 themes)', 'Up to 30 guest RSVPs', 'Basic image gallery', 'Gift registry links'].map(f => (
+                        {PLAN_FEATURES.free.features.map(f => (
                           <li key={f} className="flex items-start gap-2.5">
                             <Check className="w-4 h-4 text-[#524C44]/75 mt-0.5 shrink-0" />
                             <span className="text-[11px] text-[#1A1715] font-medium">{f}</span>
@@ -2375,10 +2375,10 @@ export function Dashboard() {
                             <span className="text-4xl font-extrabold text-[#1A1715]">₱{getBasePrice('standard')}</span>
                           )}
                         </div>
-                        <p className="mt-3 text-[10px] text-[#1A1715] font-medium font-sans leading-relaxed">One-time payment for full digital access.</p>
+                        <p className="mt-3 text-[10px] text-[#1A1715] font-medium font-sans leading-relaxed">{PLAN_FEATURES.standard.summary}</p>
                       </div>
                       <ul className="space-y-3.5 pt-6 border-t border-[#D6D0C4]/60">
-                        {['Access to all 8 premium themes', 'Unlimited guest RSVPs', 'Advanced analytics dashboard', 'Photo gallery uploads', 'FAQ & dress code sections'].map(f => (
+                        {PLAN_FEATURES.standard.features.map(f => (
                           <li key={f} className="flex items-start gap-2.5">
                             <Check className="w-4 h-4 text-[#C55221] mt-0.5 shrink-0" />
                             <span className="text-[11px] text-[#1A1715] font-medium">{f}</span>

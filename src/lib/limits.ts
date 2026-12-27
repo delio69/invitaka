@@ -28,6 +28,32 @@ export const DEFAULT_PLANS: Record<string, Plan> = {
   },
 };
 
+export const PLAN_FEATURES = {
+  free: {
+    summary: 'Includes 1 live wedding website and up to 30 guest RSVPs.',
+    features: [
+      '1 live wedding website',
+      'Up to 30 guest RSVPs',
+      '3 curated color palettes',
+      'Up to 7 custom pages, sections & blocks',
+      'Ceremony, map, FAQ & RSVP blocks',
+      'Typography switcher & custom link',
+    ],
+  },
+  standard: {
+    summary: 'Up to 100 guest RSVPs, all 12 palettes, seating charts, and gift tracking.',
+    features: [
+      '1 live wedding website',
+      'Up to 100 guest RSVPs & companions',
+      'All 12 color palettes & custom colors',
+      'Unlimited custom pages, sections & blocks',
+      'Custom logo & image library uploads',
+      'Table seating chart & Word (.docx) export',
+      'Live check-in, gift tracker & Excel (.xlsx) export',
+    ],
+  },
+} as const;
+
 // Global cache of plans to ensure immediate, zero-latency synchronous reads during rendering
 let cachedPlans: Plan[] = Object.values(DEFAULT_PLANS);
 

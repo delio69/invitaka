@@ -145,7 +145,7 @@ export function Login() {
           </div>
 
           <div className="pt-6 border-t border-[#F8F6F1]/15 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs font-mono text-[#F8F6F1]/70">
-            <span>8 Curated Themes</span>
+            <span>12 Curated Palettes</span>
             <span aria-hidden="true">·</span>
             <span>Real-Time RSVPs</span>
             <span aria-hidden="true">·</span>

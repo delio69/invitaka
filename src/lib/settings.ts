@@ -388,7 +388,8 @@ export function useSettings(explicitWeddingId?: string) {
       const saved = localStorage.getItem(`saved_settings_${weddingId}`);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (parsed && typeof parsed === 'object' && (parsed.coupleNames || (parsed.customPages && parsed.customPages.length > 0))) {
+        const hasActivePages = Array.isArray(parsed?.customPages) && parsed.customPages.some((p: any) => !p?.deletedAt && p?.enabled !== false);
+        if (parsed && typeof parsed === 'object' && (hasActivePages || parsed.templateId === 'custom')) {
           settingsCache[weddingId] = parsed as SiteSettings;
           return parsed as SiteSettings;
         }
@@ -415,10 +416,10 @@ export function useSettings(explicitWeddingId?: string) {
           } : DEFAULT_SETTINGS.siteStyles,
         };
 
-      if (mock.templateId === 'template-1' && !mock.customPages) {
-        mock.customPages = getTemplate1DefaultPages(mock);
-      } else if (mock.templateId === 'custom') {
+      if (mock.templateId === 'custom') {
         mock.customPages = [];
+      } else if (!Array.isArray(mock.customPages) || mock.customPages.filter((p: any) => !p?.deletedAt && p?.enabled !== false).length === 0) {
+        mock.customPages = getTemplate1DefaultPages(mock);
       }
       
       return mock as SiteSettings;
@@ -501,7 +502,7 @@ export function useSettings(explicitWeddingId?: string) {
             const data = snap.data();
             const { id, ownerId, slug, isPublished, createdAt, updatedAt, ...rest } = data;
             
-            const updatedMock = { 
+            const updatedMock: any = { 
               ...mockSettings, 
               ...rest,
               // Still override the ID so it thinks it's the preview site
@@ -514,6 +515,13 @@ export function useSettings(explicitWeddingId?: string) {
                 ...(rest.siteStyles || {})
               }
             };
+
+            const activePages = Array.isArray(updatedMock.customPages)
+              ? updatedMock.customPages.filter((p: any) => !p?.deletedAt && p?.enabled !== false)
+              : [];
+            if (activePages.length === 0 && updatedMock.templateId !== 'custom') {
+              updatedMock.customPages = getTemplate1DefaultPages(updatedMock);
+            }
             
             // Save to localStorage as well to prevent font/layout flicker on next loads
             try {

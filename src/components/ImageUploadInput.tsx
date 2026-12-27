@@ -375,7 +375,7 @@ TIPS:
           onChange={handleTextChange}
           onClick={() => { if (isLocked) onUpgradeClick?.(); }}
           readOnly={isLocked}
-          placeholder={isLocked ? "Locked (Premium / Standard plans only)" : "Paste image URL or browse library..."}
+          placeholder={isLocked ? "Locked (Standard plan only)" : "Paste image URL or browse library..."}
         />
         <button 
           onClick={handleUploadClick}

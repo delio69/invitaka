@@ -17,7 +17,7 @@ export function CustomDynamicPage() {
   }
 
   const customPages = (settings.customPages || [])
-    .filter((p: any) => p.enabled !== false);
+    .filter((p: any) => p.enabled !== false && !p.deletedAt);
 
   // Find the custom page matching the slug
   const customPage = customPages.find((p: any) => p.slug === pageSlug)

@@ -9,6 +9,7 @@ import { auth, db } from '@/lib/firebase';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { doc, collection, query, where, onSnapshot, getDoc, getDocs } from 'firebase/firestore';
 import { isSuperAdmin } from '@/lib/userProfile';
+import { PLAN_FEATURES } from '@/lib/limits';
 import { getTemplate1DefaultPages } from '@/lib/templates/template1';
 import editorialHeroImg from '@/assets/images/editorial_wedding_hero_1797870973707.jpg';
 import editorialStationeryImg from '@/assets/images/editorial_wedding_stationery_1797870973210.jpg';
@@ -243,7 +244,7 @@ export function MarketingHome() {
       n: '01',
       icon: <Globe className="w-4 h-4" />,
       title: 'Choose Your Palette & Typography',
-      desc: 'Start with 8 curated visual themes or build custom sections. Switch palettes, Google Fonts, and navigation styles in real time.'
+      desc: 'Start with 12 curated color palettes or build custom sections. Switch palettes, Google Fonts, and navigation styles in real time.'
     },
     {
       n: '02',
@@ -422,7 +423,7 @@ export function MarketingHome() {
                 <ArrowRight className="w-4 h-4" />
               </Link>
               <Link
-                to={getFeaturedLink(featuredSampleId)}
+                to={getFeaturedLink(currentHeroSite?.slug || currentHeroSite?.id || featuredSampleId)}
                 className="inline-flex items-center justify-center gap-2 bg-[#FFFEFB] hover:bg-[#EFECE5] text-[#1A1715] border border-[#D6D0C4] font-mono text-xs uppercase tracking-wider font-semibold px-6 py-3.5 rounded-sm transition-colors whitespace-nowrap"
               >
                 <span>Preview Live Demo</span>
@@ -434,7 +435,7 @@ export function MarketingHome() {
               <span aria-hidden="true">·</span>
               <span>Free plan included</span>
               <span aria-hidden="true">·</span>
-              <span>8 curated themes</span>
+              <span>12 curated palettes</span>
             </div>
           </div>
 
@@ -563,11 +564,11 @@ export function MarketingHome() {
         <div className="max-w-6xl mx-auto grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-6">
           {[
             'Real-Time RSVPs',
-            '8 Curated Themes',
+            '12 Curated Palettes',
             'Seating Planner',
             'Photo Galleries',
             'Gift Registry',
-            'CSV & Word Export'
+            'Excel & Word Export'
           ].map((feature, idx) => (
             <div key={feature} className="flex items-center gap-2.5">
               <span className="font-mono text-[11px] font-semibold text-[#C55221] tabular-nums">
@@ -627,7 +628,7 @@ export function MarketingHome() {
                   02 · Signature Palettes
                 </p>
                 <h2 className="font-display-impeccable text-3xl md:text-5xl font-bold text-[#1A1715] leading-[1.08] tracking-tight mb-4">
-                  Eight curated wedding themes.
+                  Twelve curated wedding palettes.
                 </h2>
                 <p className="text-[#524C44] text-sm md:text-base leading-relaxed max-w-xl mb-8">
                   Switch color palettes and serif or neo-grotesque typography pairings at any time without losing content, custom blocks, or RSVP records.
@@ -635,7 +636,7 @@ export function MarketingHome() {
               </div>
               <div className="flex flex-wrap items-center gap-3 pt-4 border-t border-[#D6D0C4]">
                 <Link
-                  to={getFeaturedLink(featuredSampleId)}
+                  to={getFeaturedLink(currentHeroSite?.slug || currentHeroSite?.id || featuredSampleId)}
                   className="inline-flex items-center gap-2 bg-[#C55221] hover:bg-[#9F3E16] text-white font-mono text-xs uppercase tracking-wider font-semibold px-5 py-2.5 rounded-sm transition-colors"
                 >
                   <span>Launch Interactive Demo</span>
@@ -713,7 +714,7 @@ export function MarketingHome() {
               One-time payment. Yours for the whole celebration.
             </h2>
             <p className="text-[#524C44] text-sm md:text-base max-w-lg mx-auto">
-              Start on the free plan with no credit card. Upgrade once when you are ready for unlimited guests and exports.
+              Start on the free plan with no credit card. Upgrade once when you need up to 100 guests, all palettes, and unlimited pages.
             </p>
           </div>
 
@@ -728,16 +729,10 @@ export function MarketingHome() {
                   <span className="font-display-impeccable text-5xl font-bold text-[#1A1715] tabular-nums">₱0</span>
                   <span className="font-mono text-xs text-[#524C44]">forever free</span>
                 </div>
-                <p className="text-[#524C44] text-sm">Includes 1 wedding website and up to 30 guest RSVPs.</p>
+                <p className="text-[#524C44] text-sm">{PLAN_FEATURES.free.summary}</p>
               </div>
               <ul className="space-y-3 flex-1 mb-8">
-                {[
-                  '1 live wedding website',
-                  'Up to 30 guest RSVPs',
-                  'Ceremony & venue map blocks',
-                  'Theme palette & font switcher',
-                  'SSL-secured custom link'
-                ].map(f => (
+                {PLAN_FEATURES.free.features.map(f => (
                   <li key={f} className="flex items-center gap-3 text-sm text-[#1A1715]">
                     <Check className="w-4 h-4 text-[#524C44] shrink-0" />
                     <span>{f}</span>
@@ -792,18 +787,10 @@ export function MarketingHome() {
                     <span className="font-mono text-xs text-[#F8F6F1]/60">one-time payment</span>
                   </div>
                 )}
-                <p className="text-[#F8F6F1]/70 text-sm mt-2">Unlimited guest RSVPs, seating charts, and gift tracking.</p>
+                <p className="text-[#F8F6F1]/70 text-sm mt-2">{PLAN_FEATURES.standard.summary}</p>
               </div>
               <ul className="space-y-3 flex-1 mb-8">
-                {[
-                  'All 8 theme palettes & typography',
-                  'Unlimited guest RSVPs & companions',
-                  'Table seating chart & Word export',
-                  'Live check-in & arrival log portal',
-                  'Custom pages, galleries & music',
-                  'Gift registry & contribution tracker',
-                  'Export full guest list (CSV)'
-                ].map(f => (
+                {PLAN_FEATURES.standard.features.map(f => (
                   <li key={f} className="flex items-center gap-3 text-sm text-[#F8F6F1]/90">
                     <Check className="w-4 h-4 text-[#CC8800] shrink-0" />
                     <span>{f}</span>
@@ -841,15 +828,15 @@ export function MarketingHome() {
               },
               {
                 q: 'Can I customize colors, images, and fonts?',
-                a: 'Yes. Switch between 8 curated color palettes and typography pairings, upload custom cover photos, configure background music, and rearrange or toggle pages like Story, Entourage, Attire, Gift Registry, and FAQs.'
+                a: 'Yes. Switch between 12 curated color palettes (3 included on Free, all 12 plus custom colors on Standard) and typography pairings, upload custom logos and photos on Standard, configure background music, and rearrange pages like Story, Entourage, Attire, Gift Registry, and FAQs.'
               },
               {
                 q: 'Is there a free plan?',
-                a: 'Yes. The Free plan includes 1 wedding website, up to 30 guest RSVPs, venue maps, and full preview customization so you can build and test everything before upgrading.'
+                a: 'Yes. The Free plan includes 1 wedding website, up to 30 guest RSVPs, 3 curated color palettes, and up to 7 custom pages, sections, and blocks so you can build and test everything before upgrading.'
               },
               {
                 q: 'Can I export my guest list and seating plan?',
-                a: 'Standard users can export the entire RSVP guest list as CSV and download formatted banquet table seating charts as a Word document for venue coordinators and caterers.'
+                a: 'Yes. You can export the RSVP guest list as an Excel (.xlsx) spreadsheet and download formatted banquet table seating charts as a Word (.docx) document for venue coordinators and caterers.'
               },
               {
                 q: 'How long does my wedding website stay online?',
@@ -964,10 +951,9 @@ export function MarketingHome() {
               Terms of Service
             </button>
             <a href="#contact" className="hover:text-[#C55221] transition-colors">Contact</a>
-            <Link to="/login" className="hover:text-[#C55221] transition-colors">Sign In</Link>
-            <Link to={isSuperAdmin(user?.email, user?.uid) ? '/superadmin' : '/dashboard'} className="hover:text-[#C55221] transition-colors">
-              {isSuperAdmin(user?.email, user?.uid) ? 'Control Panel' : 'Dashboard'}
-            </Link>
+            {!user && (
+              <Link to="/login" className="hover:text-[#C55221] transition-colors">Sign In</Link>
+            )}
           </div>
         </div>
       </footer>
@@ -1008,7 +994,7 @@ export function MarketingHome() {
                   <p><strong>Wedding Details:</strong> Couple names, wedding dates, venues, images, and schedules you provide.</p>
                   <p><strong>Guest Data:</strong> Names, attendance confirmations, guest counts, and custom RSVP answers submitted on your wedding URL.</p>
                   <h3 className="font-semibold text-[#1A1715] text-base pt-2">2. How We Use Information</h3>
-                  <p>We process information solely to render your wedding websites, coordinate RSVP records, and enable CSV and Word exports. We never sell or share guest data with advertisers.</p>
+                  <p>We process information solely to render your wedding websites, coordinate RSVP records, and enable Excel and Word exports. We never sell or share guest data with advertisers.</p>
                   <h3 className="font-semibold text-[#1A1715] text-base pt-2">3. Contact Information</h3>
                   <p>Reach us at <a href="mailto:privacy@invitado.com" className="text-[#C55221] underline">privacy@invitado.com</a>.</p>
                 </div>
@@ -1062,7 +1048,7 @@ export function MarketingHome() {
                   <h3 className="font-semibold text-[#1A1715] text-base pt-2">2. One-Time Payments</h3>
                   <p>Standard plan upgrades are one-time payments covering active hosting for at least one year after your event date without recurring fees.</p>
                   <h3 className="font-semibold text-[#1A1715] text-base pt-2">3. Limitation of Liability</h3>
-                  <p>invitado is delivered on an as-is and as-available basis. Keep backup CSV exports of your guest list ahead of your event.</p>
+                  <p>invitado is delivered on an as-is and as-available basis. Keep backup Excel exports of your guest list ahead of your event.</p>
                 </div>
               </div>
               <div className="bg-[#EFECE5] border-t border-[#D6D0C4] px-8 py-4 flex justify-end">

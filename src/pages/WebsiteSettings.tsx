@@ -36,7 +36,7 @@ import { useDeveloperSettings } from '@/lib/developerSettings';
 import { DEFAULT_SETTINGS, PALETTES, FONT_PACKS } from '@/lib/settings';
 import { TEMPLATE_1_IMAGES, getTemplate1DefaultPages } from '@/lib/templates/template1';
 import { isSuperAdmin, syncUserProfile } from '@/lib/userProfile';
-import { getUserMaxPax, getPlanLimit } from '@/lib/limits';
+import { getUserMaxPax, getPlanLimit, PLAN_FEATURES } from '@/lib/limits';
 import { FloatingMessengerButton } from '@/components/FloatingMessengerButton';
 import { Footer } from '@/components/Footer';
 
@@ -7264,37 +7264,37 @@ const setCustomPages = React.useCallback((updater: (prev: any[]) => any[]) => {
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch max-w-3xl mx-auto">
                 {/* Basic / Free */}
-                <div className="bg-[#FFFEFB] border border-slate-100 p-8 flex flex-col justify-between">
+                <div className="bg-[#FFFEFB] border border-[#D6D0C4] p-8 flex flex-col justify-between rounded-sm">
                   <div className="space-y-6">
                     <div>
-                      <h3 className="text-xs uppercase font-extrabold tracking-widest text-[#94a3b8] uppercase">Basic Tier</h3>
+                      <h3 className="text-xs uppercase font-extrabold tracking-widest text-[#524C44]">Free Plan</h3>
                       <div className="mt-4 flex items-baseline">
-                        <span className="text-4xl font-extrabold text-zinc-950">₱0</span>
-                        <span className="text-xs text-zinc-400 font-medium ml-1">/ forever</span>
+                        <span className="text-4xl font-extrabold text-[#1A1715] tabular-nums">₱0</span>
+                        <span className="text-xs text-[#524C44] font-medium ml-1">/ forever</span>
                       </div>
-                      <p className="mt-3 text-[10px] text-zinc-500 font-medium leading-relaxed font-sans">Perfect for getting started with a beautiful digital invitation.</p>
+                      <p className="mt-3 text-[11px] text-[#524C44] font-medium leading-relaxed font-sans">{PLAN_FEATURES.free.summary}</p>
                     </div>
-                    <ul className="space-y-3.5 pt-6 border-t border-zinc-50">
-                      {['Standard templates (2 themes)', 'Up to 30 guest RSVPs', 'Basic image gallery', 'Gift registry links'].map(f => (
+                    <ul className="space-y-3 pt-6 border-t border-[#D6D0C4]/60">
+                      {PLAN_FEATURES.free.features.map(f => (
                         <li key={f} className="flex items-start gap-2.5">
-                          <Check className="w-4 h-4 text-slate-300 mt-0.5 shrink-0" />
-                          <span className="text-[11px] text-zinc-600 font-medium">{f}</span>
+                          <Check className="w-4 h-4 text-[#524C44]/75 mt-0.5 shrink-0" />
+                          <span className="text-[11px] text-[#1A1715] font-medium">{f}</span>
                         </li>
                       ))}
                     </ul>
                   </div>
                   <div className="mt-8">
-                     <div className="w-full bg-zinc-50 border border-zinc-200 text-zinc-400 py-3.5 text-[9px] uppercase font-black tracking-widest text-center">
-                        {userProfile?.role === 'free' || !userProfile?.role ? 'Active Account' : 'Basic Tier'}
+                     <div className="w-full bg-[#EFECE5] border border-[#D6D0C4] text-[#524C44] py-3.5 text-[9px] uppercase font-black tracking-widest text-center rounded-sm">
+                        {userProfile?.role === 'free' || !userProfile?.role ? 'Active Account' : 'Free Tier'}
                      </div>
                   </div>
                 </div>
 
                 {/* Standard */}
-                <div className={`bg-[#FFFEFB] p-8 flex flex-col justify-between relative shadow-2xl md:scale-105 z-10 transition-all duration-300 rounded-sm ${highlightedPlan === 'standard' ? 'border-4 border-[#C55221] ring-4 ring-[#C55221]/15' : 'border-2 border-[#C55221]/70'}`}>
-                  <div className="absolute -top-3 left-1/2 -translate-x-1/2 bg-[#C55221] text-white text-[9px] uppercase tracking-widest font-black px-4 py-1 rounded-full">
+                <div className={`bg-[#FFFEFB] p-8 flex flex-col justify-between relative shadow-xl z-10 transition-all duration-300 rounded-sm ${highlightedPlan === 'standard' ? 'border-2 border-[#C55221] ring-4 ring-[#C55221]/15' : 'border-2 border-[#C55221]/70'}`}>
+                  <div className="absolute -top-3 left-1/2 -translate-x-1/2 bg-[#C55221] text-white text-[9px] uppercase tracking-widest font-black px-4 py-1 rounded-sm">
                     Most Popular
                   </div>
                   <div className="space-y-6">
@@ -7311,10 +7311,10 @@ const setCustomPages = React.useCallback((updater: (prev: any[]) => any[]) => {
                           <span className="text-4xl font-extrabold text-[#1A1715] tabular-nums">₱{pricingData?.pricingTiers?.standard?.price || 750}</span>
                         )}
                       </div>
-                      <p className="mt-3 text-[10px] text-[#524C44] font-medium font-sans leading-relaxed">One-time payment for full digital access.</p>
+                      <p className="mt-3 text-[11px] text-[#524C44] font-medium font-sans leading-relaxed">{PLAN_FEATURES.standard.summary}</p>
                     </div>
-                    <ul className="space-y-3.5 pt-6 border-t border-[#D6D0C4]/60">
-                      {['Access to all 8 premium themes', 'Unlimited guest RSVPs', 'Advanced analytics dashboard', 'Photo gallery uploads', 'FAQ & dress code sections'].map(f => (
+                    <ul className="space-y-3 pt-6 border-t border-[#D6D0C4]/60">
+                      {PLAN_FEATURES.standard.features.map(f => (
                         <li key={f} className="flex items-start gap-2.5">
                           <Check className="w-4 h-4 text-[#C55221] mt-0.5 shrink-0" />
                           <span className="text-[11px] text-[#1A1715] font-medium">{f}</span>
@@ -7330,7 +7330,7 @@ const setCustomPages = React.useCallback((updater: (prev: any[]) => any[]) => {
                            placeholder="PROMOCODE"
                            value={promoCode}
                            onChange={e => setPromoCode(e.target.value)}
-                           className="h-12 w-full border border-[#D6D0C4] px-4 text-sm font-bold uppercase tracking-widest outline-none focus:border-[#C55221] transition-colors bg-[#FFFEFB] rounded-lg shadow-sm"
+                           className="h-11 w-full border border-[#D6D0C4] px-4 text-sm font-bold uppercase tracking-widest outline-none focus:border-[#C55221] transition-colors bg-[#FFFEFB] rounded-sm"
                          />
                        </div>
                        {promoError && (
@@ -7341,63 +7341,19 @@ const setCustomPages = React.useCallback((updater: (prev: any[]) => any[]) => {
                        )}
                     </div>
                     {userProfile?.role === 'standard' ? (
-                      <div className="w-full bg-[#F8F6F1] border border-[#D6D0C4] text-[#524C44]/75 py-3.5 text-[9px] uppercase font-black tracking-widest text-center">
+                      <div className="w-full bg-[#F8F6F1] border border-[#D6D0C4] text-[#524C44]/75 py-3.5 text-[9px] uppercase font-black tracking-widest text-center rounded-sm">
                         Active Account
                       </div>
                     ) : (
                       <button 
                         onClick={() => handleUpgradeToPlan('standard')}
-                        className="w-full bg-[#C55221] border-2 border-[#C55221] text-white py-4 text-[10px] uppercase font-black tracking-[0.2em] hover:bg-[#9F3E16] hover:border-[#9F3E16] transition-all shadow-md flex items-center justify-center gap-2 rounded-lg cursor-pointer font-sans"
+                        className="w-full bg-[#C55221] border-2 border-[#C55221] text-white py-3.5 text-[10px] uppercase font-black tracking-[0.2em] hover:bg-[#9F3E16] hover:border-[#9F3E16] transition-all shadow-md flex items-center justify-center gap-2 rounded-sm cursor-pointer font-sans"
                       >
                         UPGRADE TO STANDARD
                       </button>
                     )}
                   </div>
                 </div>
-
-                {/* Premium / Concierge */}
-                <div className="bg-[#FFFEFB] border border-slate-200 p-8 flex flex-col justify-between relative overflow-hidden group">
-                  <div className="absolute top-4 -right-8 rotate-45 bg-[#090d16] text-white text-[8px] font-black uppercase tracking-[0.3em] px-10 py-1 shadow-sm">
-                    Coming Soon
-                  </div>
-                  <div className="space-y-6">
-                    <div className="opacity-50 grayscale">
-                      <h3 className="text-xs uppercase font-extrabold tracking-widest text-zinc-400 uppercase">Premium Account</h3>
-                      <div className="mt-4 flex items-baseline flex-wrap gap-2">
-                        {((pricingData?.pricingTiers?.premium?.discount || 0) > 0 || promoDiscount > 0) ? (
-                          <>
-                            <span className="text-4xl font-extrabold text-[#090d16]">₱{Math.round((pricingData?.pricingTiers?.premium?.price || 1299) * (1 - (pricingData?.pricingTiers?.premium?.discount || 0) / 100) * (1 - promoDiscount / 100))}</span>
-                            <span className="text-sm font-bold text-green-600 font-sans">(-{Math.round((1 - (1 - (pricingData?.pricingTiers?.premium?.discount || 0) / 100) * (1 - promoDiscount / 100)) * 100)}%)</span>
-                            <span className="text-sm font-medium text-zinc-400 line-through font-sans">₱{pricingData?.pricingTiers?.premium?.price || 1299}</span>
-                          </>
-                        ) : (
-                          <span className="text-4xl font-extrabold text-[#090d16]">₱{pricingData?.pricingTiers?.premium?.price || 1299}</span>
-                        )}
-                      </div>
-                      <p className="mt-3 text-[10px] text-zinc-500 font-medium leading-relaxed font-sans">Full white-glove service. We build and manage your site for you.</p>
-                    </div>
-                    <ul className="space-y-3.5 pt-6 border-t border-zinc-100 opacity-50 grayscale">
-                      {['1-on-1 design consultation', 'Custom branding & graphics', 'Guest data concierge import', 'Priority support & revisions'].map(f => (
-                        <li key={f} className="flex items-start gap-2.5">
-                          <Check className="w-4 h-4 text-zinc-300 mt-0.5 shrink-0" />
-                          <span className="text-[11px] text-zinc-500 font-medium">{f}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                  <div className="mt-8">
-                    {userProfile?.role === 'premium' ? (
-                       <div className="w-full bg-zinc-50 border border-zinc-200 text-zinc-400 py-3.5 text-[9px] uppercase font-black tracking-widest text-center">
-                         Active Account
-                       </div>
-                    ) : (
-                      <button disabled className="w-full bg-zinc-100 text-zinc-400 py-4 text-[10px] uppercase font-black tracking-widest cursor-not-allowed border-none rounded-lg">
-                        Feature Locked
-                      </button>
-                    )}
-                  </div>
-                </div>
-
               </div>
             </motion.div>
           </div>
