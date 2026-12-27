@@ -24,6 +24,11 @@ export interface SiteStyles {
     heading: string;
     body: string;
   };
+  headingWeight?: 'light' | 'normal' | 'semibold';
+  headingCase?: 'normal' | 'uppercase';
+  typeScale?: 'compact' | 'balanced' | 'editorial';
+  cornerStyle?: 'sharp' | 'soft' | 'rounded';
+  buttonStyle?: 'solid' | 'outline';
 }
 
 export interface SectionTheme {
@@ -211,6 +216,10 @@ export const PALETTES = [
   { name: 'Rose Red', colors: ['#FFFFFF', '#F8DFDB', '#FC221C', '#40140F', '#000000'] },
   { name: 'Blue Sky', colors: ['#FFFFFF', '#EAEAEE', '#8EB6DC', '#1470AF', '#000000'] },
   { name: 'Olive Grove', colors: ['#FEFFE9', '#FFFDC1', '#DFE777', '#B8BC7F', '#2E3105'] },
+  { name: 'Terracotta Clay', colors: ['#FAF7F2', '#EFE6DC', '#C55221', '#4A3F38', '#1A1715'] },
+  { name: 'Sage & Linen', colors: ['#FBFBF8', '#ECEFE9', '#6B826A', '#3E4A3D', '#1F261E'] },
+  { name: 'Midnight Gold', colors: ['#FAF8F4', '#EAE5DA', '#B8913E', '#1E2430', '#12151C'] },
+  { name: 'Dusty Mauve', colors: ['#FDF9F9', '#F0E4E6', '#9B6A74', '#4F3B40', '#231A1D'] },
 ];
 
 export const FONT_PACKS = [
@@ -221,6 +230,11 @@ export const FONT_PACKS = [
   { name: 'Elegant Serif', heading: 'Crimson Pro', body: 'Crimson Pro' },
   { name: 'Technical', heading: 'JetBrains Mono', body: 'JetBrains Mono' },
   { name: 'Forum', heading: 'Forum', body: 'Forum' },
+  { name: 'Editorial Modern', heading: 'Playfair Display', body: 'Plus Jakarta Sans' },
+  { name: 'Fine Art', heading: 'Cormorant Garamond', body: 'DM Sans' },
+  { name: 'Heritage', heading: 'Forum', body: 'Source Sans 3' },
+  { name: 'Soft Romance', heading: 'Fraunces', body: 'Plus Jakarta Sans' },
+  { name: 'Timeless Press', heading: 'Cinzel', body: 'Lora' },
 ];
 
 export const DEFAULT_SETTINGS: SiteSettings = {

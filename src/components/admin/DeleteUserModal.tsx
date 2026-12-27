@@ -47,57 +47,57 @@ export function DeleteUserModal({ isOpen, onClose, userToDelete, onConfirm }: De
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-[440px] border-[#D6D0C4] bg-[#FFFEFB] text-[#1A1715] rounded-sm p-6 md:p-8 shadow-2xl">
+      <DialogContent className="sm:max-w-[440px] border-[#D6D0C4] bg-[#FFFEFB] text-[#1A1715] rounded-lg p-6 shadow-2xl">
         <DialogHeader className="space-y-3">
-          <div className="mx-auto w-12 h-12 rounded-sm bg-red-50 border border-red-200 flex items-center justify-center">
-            <ShieldAlert className="w-6 h-6 text-red-700" />
+          <div className="mx-auto w-11 h-11 rounded-md bg-red-50 border border-red-200 flex items-center justify-center">
+            <ShieldAlert className="w-5 h-5 text-red-700" />
           </div>
           <DialogTitle className="text-center font-display-impeccable text-xl font-bold text-[#1A1715] tracking-tight">
-            Permanent Account Deletion
+            Delete Account Permanently
           </DialogTitle>
           <DialogDescription className="text-center text-sm text-[#524C44] leading-relaxed">
-            This action is <span className="font-semibold text-red-700">irreversible</span>. All wedding portals, RSVPs, orders, and authentication records for{' '}
-            <span className="font-semibold text-[#1A1715]">{userToDelete?.email}</span> will be permanently removed.
+            This action is <span className="font-semibold text-red-700">irreversible</span>. All wedding sites, RSVPs, orders, and auth records for{' '}
+            <span className="font-semibold text-[#1A1715]">{userToDelete?.email}</span> will be removed.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4 py-3">
-          <div className="p-3.5 bg-[#EFECE5] border border-[#D6D0C4] rounded-sm flex gap-3">
+        <div className="space-y-4 py-2">
+          <div className="p-3.5 bg-[#F8F6F1] border border-[#D6D0C4] rounded-md flex gap-3">
             <AlertTriangle className="w-4 h-4 text-[#C55221] shrink-0 mt-0.5" />
             <p className="text-xs text-[#1A1715] leading-relaxed">
-              Type <span className="font-mono font-bold">DELETE</span> below to confirm. This action is recorded in the platform audit log.
+              Type <span className="font-mono font-semibold">DELETE</span> below to confirm permanent removal.
             </p>
           </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="confirm" className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-[#524C44]">
-              Confirmation Phrase
+          <div className="space-y-1.5">
+            <Label htmlFor="confirm" className="text-xs font-medium text-[#524C44]">
+              Confirmation phrase
             </Label>
             <Input
               id="confirm"
               type="text"
               value={confirmText}
               onChange={(e) => setConfirmText(e.target.value)}
-              placeholder="Type DELETE"
-              className="border-[#D6D0C4] bg-[#F8F6F1] text-[#1A1715] rounded-sm font-mono focus-visible:ring-[#C55221]"
+              placeholder="DELETE"
+              className="border-[#D6D0C4] bg-[#F8F6F1] text-[#1A1715] rounded-md font-mono focus-visible:ring-[#C55221]"
             />
-            {error && <p className="text-xs font-semibold text-red-700 mt-1">{error}</p>}
+            {error && <p className="text-xs font-medium text-red-700 mt-1">{error}</p>}
           </div>
         </div>
 
-        <DialogFooter className="gap-2 sm:gap-3 pt-2">
+        <DialogFooter className="gap-2 pt-2">
           <Button
             variant="outline"
             onClick={onClose}
             disabled={isVerifying}
-            className="border-[#D6D0C4] bg-[#FFFEFB] text-[#524C44] hover:bg-[#EFECE5] hover:text-[#1A1715] rounded-sm font-semibold text-xs px-4 py-2"
+            className="border-[#D6D0C4] bg-[#FFFEFB] text-[#1A1715] hover:bg-[#EFECE5] rounded-md font-medium text-xs px-4 py-2 cursor-pointer"
           >
             Cancel
           </Button>
           <Button
             disabled={isVerifying || confirmText !== 'DELETE'}
             onClick={handleConfirm}
-            className="bg-red-700 hover:bg-red-800 text-white font-semibold text-xs rounded-sm px-4 py-2"
+            className="bg-red-700 hover:bg-red-800 text-white font-medium text-xs rounded-md px-4 py-2 cursor-pointer"
           >
             {isVerifying ? (
               <>
@@ -105,7 +105,7 @@ export function DeleteUserModal({ isOpen, onClose, userToDelete, onConfirm }: De
                 Deleting...
               </>
             ) : (
-              'Confirm Permanent Deletion'
+              'Delete Account'
             )}
           </Button>
         </DialogFooter>

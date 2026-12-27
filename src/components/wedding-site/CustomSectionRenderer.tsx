@@ -12,6 +12,7 @@ import { FAQSection } from './FAQSection';
 import { WearSection } from './WearSection';
 import QRCode from 'react-qr-code';
 import { PALETTES } from '@/lib/settings';
+import { resolveSiteTheme } from '@/lib/siteTheme';
 import { collection, query, where, onSnapshot, addDoc, serverTimestamp, getDocs } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { handleFirestoreError, OperationType } from '@/lib/firestore-errors';
@@ -313,13 +314,16 @@ export function CustomSectionRenderer({ customSec, openLightbox, isHome, isFirst
     const name = paletteMatch?.name || '';
     const colors = currentPalette;
 
+    const preferredButtonStyle = settings?.siteStyles?.buttonStyle;
+
     if (type === 'view') {
       let colorIdx = 3; // default 4th color
       if (name === 'Classic Navy' || name === 'Golden Sun' || name === 'Rose Red') colorIdx = 2; // 3rd
       else if (name === 'Olive Grove') colorIdx = 4; // 5th
 
+      const isSolid = preferredButtonStyle === 'solid';
       return {
-        backgroundColor: 'transparent',
+        backgroundColor: isSolid ? colors[colorIdx] : 'transparent',
         color: colors[0], // 1st color for font
         borderColor: colors[colorIdx],
         borderWidth: '1px'
@@ -329,8 +333,9 @@ export function CustomSectionRenderer({ customSec, openLightbox, isHome, isFirst
       if (name === 'Rustic Red' || name === 'Neutral Taupe' || name === 'Minimal Mono' || name === 'Blue Sky') colorIdx = 3; // 4th
       else if (name === 'Olive Grove') colorIdx = 4; // 5th
 
+      const isOutline = preferredButtonStyle === 'outline';
       return {
-        backgroundColor: colors[colorIdx],
+        backgroundColor: isOutline ? 'transparent' : colors[colorIdx],
         color: colors[0], // 1st color for font
         borderColor: colors[colorIdx],
         borderWidth: '1px'
@@ -761,21 +766,45 @@ export function CustomSectionRenderer({ customSec, openLightbox, isHome, isFirst
                </p>
              )}
            </div>
-           {!isPreviewMode && (block.enableRsvpQrCode === true || block.enableRsvpQrCode === 'true') && block.rsvpQrCodeLink ? (
-             <div className="mb-12 flex flex-col items-center justify-center bg-white p-8 rounded-sm shadow-xl border border-slate-100 space-y-6 max-w-lg mx-auto">
-               <p className="text-slate-500 text-sm font-medium">Scan to RSVP on your device</p>
-               <div className="bg-white p-4 border border-slate-100 rounded-lg shadow-sm">
-                 <QRCode value={block.rsvpQrCodeLink} size={200} level="M" />
-               </div>
-               <a href={block.rsvpQrCodeLink}
-                 target="_blank"
-                 rel="noopener noreferrer"
-                 className="inline-flex items-center gap-2 border border-slate-900 bg-transparent hover:bg-slate-900 text-slate-900 hover:!text-white text-[11px] uppercase tracking-[0.35em] font-semibold px-10 py-4 transition-all duration-300"
+           {!isPreviewMode && (block.enableRsvpQrCode === true || block.enableRsvpQrCode === 'true') && block.rsvpQrCodeLink ? (() => {
+             const rsvpTheme = resolveSiteTheme(settings);
+             const rsvpRadius = settings?.siteStyles?.cornerStyle === 'rounded' ? '14px' : settings?.siteStyles?.cornerStyle === 'soft' ? '6px' : '0px';
+             const isOutline = settings?.siteStyles?.buttonStyle === 'outline';
+             return (
+               <div
+                 className="mb-12 flex flex-col items-center justify-center p-8 shadow-xl border space-y-6 max-w-lg mx-auto"
+                 style={{
+                   backgroundColor: rsvpTheme.cardBg,
+                   borderColor: rsvpTheme.borderSubtle,
+                   borderRadius: rsvpRadius,
+                 }}
                >
-                 Or Submit Here
-               </a>
-             </div>
-           ) : (
+                 <p className="text-sm font-medium" style={{ color: rsvpTheme.deep }}>
+                   Scan to RSVP on your device
+                 </p>
+                 <div
+                   className="bg-white p-4 border shadow-sm"
+                   style={{ borderColor: rsvpTheme.borderSubtle, borderRadius: rsvpRadius }}
+                 >
+                   <QRCode value={block.rsvpQrCodeLink} size={200} level="M" />
+                 </div>
+                 <a
+                   href={block.rsvpQrCodeLink}
+                   target="_blank"
+                   rel="noopener noreferrer"
+                   className="inline-flex items-center gap-2 text-[11px] uppercase tracking-[0.35em] font-semibold px-10 py-4 transition-opacity hover:opacity-90"
+                   style={{
+                     backgroundColor: isOutline ? 'transparent' : rsvpTheme.primaryBg,
+                     color: isOutline ? rsvpTheme.accentOnLight : rsvpTheme.primaryText,
+                     border: `1.5px solid ${rsvpTheme.primaryBg}`,
+                     borderRadius: rsvpRadius,
+                   }}
+                 >
+                   Or Submit Here
+                 </a>
+               </div>
+             );
+           })() : (
              <RSVPForm rsvpDeadline={block.rsvpDeadline} />
            )}
         </div>

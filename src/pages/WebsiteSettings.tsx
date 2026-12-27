@@ -18,14 +18,15 @@ import {
   Layout, ChevronUp, ChevronDown, X, Menu, Clock, Calendar, MapPin,
   CheckCircle2, Heart, XCircle, LineChart, Plus, Minus, Trash2, RotateCcw,
   Paintbrush, Palette, UserMinus, HelpCircle, Check, CreditCard, UserCheck,
-  Copy, ArrowUp, ArrowDown, MoreVertical, ExternalLink, Gift, Sparkles, Crown
+  Copy, ArrowUp, ArrowDown, MoreVertical, ExternalLink, Gift, Sparkles, Crown,
+  Home, EyeOff, Code2, Link2
 } from 'lucide-react';
 import { ImageUploadInput } from '@/components/ImageUploadInput';
 import { WysiwygEditor } from '@/components/WysiwygEditor';
 import { motion, AnimatePresence } from 'motion/react';
 import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd';
 import { CustomSectionEditor, GiftClaimManager } from '@/components/CustomSectionEditor';
-import { DraggableSectionList } from '@/components/DraggableSectionList';
+import { DraggableSectionList, useSectionAccordionItem } from '@/components/DraggableSectionList';
 import { SiteStylesEditor } from '@/components/SiteStylesEditor';
 import { SeatingManager } from '@/components/wedding-site/SeatingManager';
 import { getPublicSiteUrl } from '@/lib/urls';
@@ -353,6 +354,8 @@ function SectionTitleRow({
   onConfirmDelete,
   onCancelDelete,
 }: SectionTitleRowProps) {
+  const [isEditingLabel, setIsEditingLabel] = useState(false);
+
   return (
     <div className="flex items-center gap-3 w-full min-w-0">
       {/* Toggle — shown only when onToggle is provided */}
@@ -363,18 +366,44 @@ function SectionTitleRow({
         />
       )}
 
-      {/* Editable label */}
-      <input
-        className="
-          flex-1 min-w-0 font-display-impeccable font-bold text-xl bg-transparent text-[#1A1715]
-          border-0 border-b border-transparent
-          hover:border-[#D6D0C4] focus:border-[#C55221]
-          outline-none transition-colors
-        "
-        value={labelValue || ""}
-        onChange={(e) => onLabelChange(e.target.value)}
-        onClick={(e) => e.stopPropagation()}
-      />
+      {/* Clickable title (expands/collapses section) with inline rename via pencil icon */}
+      {isEditingLabel ? (
+        <input
+          autoFocus
+          className="
+            flex-1 min-w-0 font-display-impeccable font-bold text-xl bg-transparent text-[#1A1715]
+            border-0 border-b border-[#C55221]
+            outline-none transition-colors
+          "
+          value={labelValue || ""}
+          onChange={(e) => onLabelChange(e.target.value)}
+          onClick={(e) => e.stopPropagation()}
+          onBlur={() => setIsEditingLabel(false)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === 'Escape') {
+              e.preventDefault();
+              setIsEditingLabel(false);
+            }
+          }}
+        />
+      ) : (
+        <div className="flex-1 min-w-0 flex items-center gap-2">
+          <span className="font-display-impeccable font-bold text-xl text-[#1A1715] truncate">
+            {labelValue || ""}
+          </span>
+          <button
+            type="button"
+            title="Rename section"
+            onClick={(e) => {
+              e.stopPropagation();
+              setIsEditingLabel(true);
+            }}
+            className="p-1 text-[#524C44]/50 hover:text-[#C55221] rounded-sm transition-colors cursor-pointer shrink-0"
+          >
+            <Edit2 size={13} />
+          </button>
+        </div>
+      )}
 
       {/* Delete */}
       <div className="shrink-0 ml-auto">
@@ -420,6 +449,8 @@ function CustomSectionTitleRow({
 }: CustomSectionTitleRowProps) {
   const deleteId = `${orderKey}|${sec.id}`;
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [isEditingLabel, setIsEditingLabel] = useState(false);
+  const accordionItem = useSectionAccordionItem();
 
   const handleLabelChange = (val: string) => {
     const newSecs = [...(settings[customSectionsKey] || [])];
@@ -439,10 +470,8 @@ function CustomSectionTitleRow({
 
   const handleCollapseToggle = (e: React.MouseEvent) => {
     e.stopPropagation();
-    const newSecs = [...(settings[customSectionsKey] || [])];
-    if (newSecs[index]) {
-      newSecs[index] = { ...newSecs[index], isCollapsed: !newSecs[index].isCollapsed };
-      onSettingsChange({ ...settings, [customSectionsKey]: newSecs });
+    if (accordionItem) {
+      accordionItem.toggle();
     }
   };
 
@@ -454,7 +483,7 @@ function CustomSectionTitleRow({
       id: newId,
       sectionTitle: `${sec.sectionTitle || sec.title || 'Custom Section'} (Copy)`,
       title: `${sec.title || ''} (Copy)`,
-      isCollapsed: false,
+      isCollapsed: true,
     };
     const newSecs = [...(settings[customSectionsKey] || [])];
     newSecs.splice(index + 1, 0, clonedSection);
@@ -502,19 +531,45 @@ function CustomSectionTitleRow({
         onToggle={handleToggle}
       />
 
-      {/* Editable display title */}
-      <input
-        className="
-          flex-1 min-w-0 font-serif text-lg bg-transparent
-          border-0 border-b border-transparent text-[#1A1715]
-          hover:border-[#D6D0C4] focus:border-[#C55221]
-          outline-none transition-colors py-0.5
-        "
-        value={(sec.sectionTitle || sec.title || `Custom Section ${index + 1}`) ?? ""}
-        onChange={(e) => handleLabelChange(e.target.value)}
-        onClick={(e) => { e.stopPropagation(); }}
-        placeholder="Section Title"
-      />
+      {/* Clickable title (expands/collapses section) with inline rename via pencil icon */}
+      {isEditingLabel ? (
+        <input
+          autoFocus
+          className="
+            flex-1 min-w-0 font-serif text-lg bg-transparent
+            border-0 border-b border-[#C55221] text-[#1A1715]
+            outline-none transition-colors py-0.5
+          "
+          value={(sec.sectionTitle || sec.title || `Custom Section ${index + 1}`) ?? ""}
+          onChange={(e) => handleLabelChange(e.target.value)}
+          onClick={(e) => { e.stopPropagation(); }}
+          onBlur={() => setIsEditingLabel(false)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === 'Escape') {
+              e.preventDefault();
+              setIsEditingLabel(false);
+            }
+          }}
+          placeholder="Section Title"
+        />
+      ) : (
+        <div className="flex-1 min-w-0 flex items-center gap-2">
+          <span className="font-serif text-lg text-[#1A1715] truncate py-0.5">
+            {sec.sectionTitle || sec.title || `Custom Section ${index + 1}`}
+          </span>
+          <button
+            type="button"
+            title="Rename section"
+            onClick={(e) => {
+              e.stopPropagation();
+              setIsEditingLabel(true);
+            }}
+            className="p-1 text-[#524C44]/50 hover:text-[#C55221] rounded-sm transition-colors cursor-pointer shrink-0"
+          >
+            <Edit2 size={12} />
+          </button>
+        </div>
+      )}
 
       {/* Actions menu (⋮) */}
       <div className="relative shrink-0 select-none">
@@ -529,7 +584,7 @@ function CustomSectionTitleRow({
 
         {isMenuOpen && (
           <>
-            <div className="fixed inset-0 z-40" onClick={() => setIsMenuOpen(false)} />
+            <div className="fixed inset-0 z-40" onClick={(e) => { e.stopPropagation(); setIsMenuOpen(false); }} />
             <div className="absolute right-0 mt-1 w-44 bg-[#FFFEFB] border border-slate-150 rounded-sm shadow-xl z-50 py-1 overflow-hidden">
               <button
                 type="button"
@@ -540,7 +595,7 @@ function CustomSectionTitleRow({
                 className="w-full px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 flex items-center gap-2 font-medium text-left"
               >
                 <Edit2 size={12} className="text-slate-400" />
-                {sec.isCollapsed ? 'Edit (Expand)' : 'Collapse Editor'}
+                {accordionItem?.isExpanded ? 'Collapse Editor' : 'Edit (Expand)'}
               </button>
               
               <button
@@ -1040,18 +1095,21 @@ function CustomPageSectionRow({
   provided,
   weddingId,
   rsvpDeadlineDefault,
+  expandSignal,
 }: any) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  // Always start collapsed on mount / page refresh (never persisted)
+  const [isExpanded, setIsExpanded] = useState(false);
+
+  useEffect(() => {
+    if (expandSignal && expandSignal.version > 0) {
+      setIsExpanded(expandSignal.expanded);
+    }
+  }, [expandSignal?.version, expandSignal?.expanded]);
 
   const handleCollapseToggle = (e: React.MouseEvent) => {
     e.stopPropagation();
-    setCustomPages((prev: any) => {
-      const pages = [...prev];
-      const secs = [...(page.customSections || [])];
-      secs[secIdx] = { ...sec, isCollapsed: !sec.isCollapsed };
-      pages[pageIdx] = { ...page, customSections: secs };
-      return pages;
-    });
+    setIsExpanded((prev) => !prev);
   };
 
   const handleDuplicate = (e: React.MouseEvent) => {
@@ -1061,7 +1119,7 @@ function CustomPageSectionRow({
       ...sec,
       id: newId,
       title: `${sec.title || 'Section'} (Copy)`,
-      isCollapsed: false,
+      isCollapsed: true,
     };
     setCustomPages((prev: any) => {
       const pages = [...prev];
@@ -1098,30 +1156,59 @@ function CustomPageSectionRow({
   };
 
   const totalSections = (page.customSections || []).length;
+  const blockCount = Array.isArray(sec.blocks) ? sec.blocks.length : 0;
 
   return (
-    <div 
+    <div
       ref={provided.innerRef}
       {...provided.draggableProps}
-      className="border border-slate-200 rounded-sm bg-[#FFFEFB] shadow-sm transition-all hover:shadow-md relative"
+      className="border border-[#D6D0C4] rounded-sm bg-[#FFFEFB] transition-all hover:border-[#B8B0A2] relative"
     >
-      <div className="flex items-center justify-between px-4 py-3 bg-slate-50/50 border-b border-slate-100/70 font-sans rounded-t-xl">
-        <div className="flex items-center gap-3">
-          <div {...provided.dragHandleProps} className="cursor-grab text-slate-350 hover:text-slate-600 transition-colors">
+      <div
+        role="button"
+        tabIndex={0}
+        aria-expanded={isExpanded}
+        onClick={() => setIsExpanded((prev) => !prev)}
+        onKeyDown={(e) => {
+          if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+            e.preventDefault();
+            setIsExpanded((prev) => !prev);
+          }
+        }}
+        className={`flex items-center justify-between px-4 py-3 bg-[#F8F6F1] hover:bg-[#EFECE5]/80 transition-colors cursor-pointer select-none font-sans ${
+          isExpanded ? 'border-b border-[#D6D0C4] rounded-t-sm' : 'rounded-sm'
+        }`}
+      >
+        <div className="flex items-center gap-3 min-w-0 flex-1">
+          <div
+            {...provided.dragHandleProps}
+            onClick={(e) => e.stopPropagation()}
+            title="Drag to reorder"
+            className="cursor-grab active:cursor-grabbing text-[#524C44]/40 hover:text-[#1A1715] transition-colors p-0.5 shrink-0"
+          >
             <GripVertical size={15} />
           </div>
-          <span className="text-xs font-serif font-bold text-slate-755">
-            ✦ {sec.title || `Section ${secIdx + 1}`}
+          <span className={`font-serif text-sm font-bold truncate ${sec.enabled === false ? 'text-[#524C44]/60 line-through' : 'text-[#1A1715]'}`}>
+            {sec.title || `Section ${secIdx + 1}`}
           </span>
+          <span className="hidden sm:inline-block font-mono text-[10px] uppercase tracking-wider text-[#524C44] bg-[#EFECE5] px-1.5 py-0.5 rounded-sm shrink-0">
+            {blockCount === 1 ? '1 block' : `${blockCount} blocks`}
+          </span>
+          {sec.enabled === false && (
+            <span className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-[#524C44]/75 shrink-0">
+              <EyeOff size={11} />
+              Hidden
+            </span>
+          )}
         </div>
-        
-        {/* Actions menu (⋮) */}
-        <div className="flex items-center gap-1 font-sans">
+
+        {/* Actions menu (⋮) + expand chevron */}
+        <div className="flex items-center gap-1 font-sans shrink-0">
           <div className="relative select-none">
             <button
               type="button"
               onClick={(e) => { e.stopPropagation(); setIsMenuOpen(!isMenuOpen); }}
-              className="p-1.5 hover:bg-slate-150 rounded-lg text-slate-400 hover:text-slate-800 transition-all cursor-pointer h-7 w-7 flex items-center justify-center font-bold text-base"
+              className="p-1.5 hover:bg-[#D6D0C4]/50 rounded-sm text-[#524C44] hover:text-[#1A1715] transition-all cursor-pointer h-7 w-7 flex items-center justify-center font-bold text-base"
               title="Actions Menu"
             >
               ⋮
@@ -1129,29 +1216,29 @@ function CustomPageSectionRow({
 
             {isMenuOpen && (
               <>
-                <div className="fixed inset-0 z-40" onClick={() => setIsMenuOpen(false)} />
-                <div className="absolute right-0 mt-1 w-44 bg-[#FFFEFB] border border-slate-150 rounded-sm shadow-xl z-50 py-1 overflow-hidden">
+                <div className="fixed inset-0 z-40" onClick={(e) => { e.stopPropagation(); setIsMenuOpen(false); }} />
+                <div className="absolute right-0 mt-1 w-44 bg-[#FFFEFB] border border-[#D6D0C4] rounded-sm shadow-lg z-50 py-1 overflow-hidden">
                   <button
                     type="button"
                     onClick={(e) => {
                       handleCollapseToggle(e);
                       setIsMenuOpen(false);
                     }}
-                    className="w-full px-4 py-2 text-xs text-slate-705 hover:bg-slate-50 flex items-center gap-2 font-medium text-left"
+                    className="w-full px-4 py-2 text-xs text-[#1A1715] hover:bg-[#F8F6F1] flex items-center gap-2 font-medium text-left cursor-pointer"
                   >
-                    <Edit2 size={12} className="text-slate-400" />
-                    {sec.isCollapsed ? 'Edit (Expand)' : 'Collapse Editor'}
+                    <Edit2 size={12} className="text-[#524C44]" />
+                    {isExpanded ? 'Collapse Editor' : 'Expand Editor'}
                   </button>
-                  
+
                   <button
                     type="button"
                     onClick={(e) => {
                       handleDuplicate(e);
                       setIsMenuOpen(false);
                     }}
-                    className="w-full px-4 py-2 text-xs text-slate-705 hover:bg-slate-50 flex items-center gap-2 font-medium text-left"
+                    className="w-full px-4 py-2 text-xs text-[#1A1715] hover:bg-[#F8F6F1] flex items-center gap-2 font-medium text-left cursor-pointer"
                   >
-                    <Copy size={12} className="text-slate-400" />
+                    <Copy size={12} className="text-[#524C44]" />
                     Duplicate Section
                   </button>
 
@@ -1162,9 +1249,9 @@ function CustomPageSectionRow({
                       setIsMenuOpen(false);
                     }}
                     disabled={secIdx === 0}
-                    className="w-full px-4 py-2 text-xs text-slate-705 hover:bg-slate-50 flex items-center gap-2 font-medium text-left disabled:opacity-45 disabled:hover:bg-[#FFFEFB]"
+                    className="w-full px-4 py-2 text-xs text-[#1A1715] hover:bg-[#F8F6F1] flex items-center gap-2 font-medium text-left disabled:opacity-40 cursor-pointer"
                   >
-                    <ArrowUp size={12} className="text-slate-400" />
+                    <ArrowUp size={12} className="text-[#524C44]" />
                     Move Up
                   </button>
 
@@ -1175,13 +1262,13 @@ function CustomPageSectionRow({
                       setIsMenuOpen(false);
                     }}
                     disabled={secIdx === totalSections - 1}
-                    className="w-full px-4 py-2 text-xs text-slate-705 hover:bg-slate-50 flex items-center gap-2 font-medium text-left disabled:opacity-45 disabled:hover:bg-[#FFFEFB]"
+                    className="w-full px-4 py-2 text-xs text-[#1A1715] hover:bg-[#F8F6F1] flex items-center gap-2 font-medium text-left disabled:opacity-40 cursor-pointer"
                   >
-                    <ArrowDown size={12} className="text-slate-400" />
+                    <ArrowDown size={12} className="text-[#524C44]" />
                     Move Down
                   </button>
 
-                  <div className="border-t border-slate-100 my-1" />
+                  <div className="border-t border-[#EFECE5] my-1" />
 
                   <button
                     type="button"
@@ -1196,20 +1283,33 @@ function CustomPageSectionRow({
                       });
                       setIsMenuOpen(false);
                     }}
-                    className="w-full px-4 py-2 text-xs text-red-600 hover:bg-red-50 flex items-center gap-2 font-medium text-left"
+                    className="w-full px-4 py-2 text-xs text-red-600 hover:bg-red-50 flex items-center gap-2 font-medium text-left cursor-pointer"
                   >
-                    <Trash2 size={12} className="text-red-400" />
+                    <Trash2 size={12} className="text-red-500" />
                     Delete Section
                   </button>
                 </div>
               </>
             )}
           </div>
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setIsExpanded((prev) => !prev);
+            }}
+            aria-label={isExpanded ? 'Collapse section' : 'Expand section'}
+            aria-expanded={isExpanded}
+            className="p-1 rounded-sm text-[#524C44] hover:text-[#1A1715] hover:bg-[#D6D0C4]/50 transition-colors cursor-pointer"
+          >
+            <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} />
+          </button>
         </div>
       </div>
 
-      {!sec.isCollapsed && (
-        <div className="p-5 bg-[#FFFEFB] border-t border-slate-100/50">
+      {isExpanded && (
+        <div className="p-5 bg-[#FFFEFB]">
           <CustomSectionEditor
             section={sec}
             onChange={(updated: any) => {
@@ -1332,6 +1432,11 @@ export function WebsiteSettings() {
   const [deletingIds, setDeletingIds] = useState<string[]>([]);
   const [pageToDelete, setPageToDelete] = useState<any | null>(null);
   const [pendingDeleteSection, setPendingDeleteSection] = useState<any | null>(null);
+  const [slugCopied, setSlugCopied] = useState(false);
+  const [isDevSettingsExpanded, setIsDevSettingsExpanded] = useState(false);
+  const [showDeleteSiteModal, setShowDeleteSiteModal] = useState(false);
+  const [deleteSiteConfirmText, setDeleteSiteConfirmText] = useState('');
+  const [sectionExpandSignal, setSectionExpandSignal] = useState<{ version: number; expanded: boolean }>({ version: 0, expanded: false });
 
   const [activeSettingsTab, setActiveSettingsTab] = useState(() => {
     const saved = localStorage.getItem(`website_settings_active_sub_tab_${weddingId || 'default'}`);
@@ -2196,7 +2301,7 @@ if (user?.uid && !data.ownerId && !currentlyIsSuperAdmin) {
           content: data.content,
           alignment: data.alignment || 'center',
           fontSize: data.fontSize || 'xl',
-          isCollapsed: false,
+          isCollapsed: true,
           enabled: true,
           blocks: data.blocks,
         };
@@ -3397,7 +3502,7 @@ const setCustomPages = React.useCallback((updater: (prev: any[]) => any[]) => {
             onCancelDelete={cancelDeleteSection}
           />
         ),
-        content: !sec.isCollapsed && (
+        content: (
           <CustomSectionEditor
             section={sec}
             onChange={(updatedSec: any) => {
@@ -3996,7 +4101,7 @@ const setCustomPages = React.useCallback((updater: (prev: any[]) => any[]) => {
               >
                 <span>Main Navigation</span>
                 <div className="flex items-center gap-1">
-                  <div 
+                  <div
                     onClick={(e) => {
                       e.stopPropagation();
                       if (isPageLimitReached) {
@@ -4005,27 +4110,27 @@ const setCustomPages = React.useCallback((updater: (prev: any[]) => any[]) => {
                         handleAddNewPage();
                       }
                     }}
-                    title={isPageLimitReached ? "Add Page (🔒 Reached 7 Pages Limit)" : "Add Page"}
-                    className={`p-1 rounded-md transition-colors ${activeTab === 'settings' && activeSettingsTab.startsWith('page::') ? 'hover:bg-white/20' : 'hover:bg-neutral-200'} cursor-pointer`}
+                    title={isPageLimitReached ? "Add Page (Reached 7 Pages Limit)" : "Add Page"}
+                    className={`p-1 rounded-sm transition-colors ${activeTab === 'settings' && activeSettingsTab.startsWith('page::') ? 'hover:bg-white/20' : 'hover:bg-[#D6D0C4]/60'} cursor-pointer`}
                   >
                     <Plus size={14} className={isPageLimitReached ? (activeTab === 'settings' && activeSettingsTab.startsWith('page::') ? "text-white" : "text-[#C55221]") : ""} />
                   </div>
-                  <div 
+                  <div
                     onClick={(e) => {
                       e.stopPropagation();
                       setIsMainNavExpanded(!isMainNavExpanded);
                     }}
-                    className={`p-1 rounded-sm transition-colors ${activeTab === 'settings' && activeSettingsTab.startsWith('page::') ? 'hover:bg-white/20' : 'hover:bg-neutral-200'}`}
+                    className={`p-1 rounded-sm transition-colors ${activeTab === 'settings' && activeSettingsTab.startsWith('page::') ? 'hover:bg-white/20' : 'hover:bg-[#D6D0C4]/60'}`}
                   >
                     <ChevronDown size={14} className={`transition-transform duration-300 ${isMainNavExpanded ? 'rotate-180' : ''}`} />
                   </div>
                 </div>
               </button>
-              
+
               <motion.div
                 initial={false}
                 animate={{ height: isMainNavExpanded ? 'auto' : 0, opacity: isMainNavExpanded ? 1 : 0 }}
-                className="overflow-hidden ml-4 pl-4 border-l border-slate-100"
+                className="overflow-hidden ml-3 pl-3 border-l border-[#D6D0C4]"
               >
                 <div className="py-2 flex flex-col gap-1">
                   {/* Draggable Custom Pages */}
@@ -4035,36 +4140,64 @@ const setCustomPages = React.useCallback((updater: (prev: any[]) => any[]) => {
                         <div {...provided.droppableProps} ref={provided.innerRef} className="flex flex-col gap-1">
                           {(settings.customPages || []).filter((p: any) => !p.deletedAt).map((page: any, index: number) => {
                             const DraggableAny = Draggable as any;
+                            const isActivePage = activeTab === 'settings' && activeSettingsTab === `page::${page.id}`;
+                            const isHiddenOrDraft = page.enabled === false || page.showInNav === false;
+                            const secCount = Array.isArray(page.customSections) ? page.customSections.length : 0;
                             return (
                               <DraggableAny key={page.id} draggableId={page.id} index={index}>
                                 {(provided: any) => (
-                                  <div 
-                                    ref={provided.innerRef} 
-                                    {...provided.draggableProps} 
-                                    className="flex items-center group relative gap-1 transition-all"
+                                  <div
+                                    ref={provided.innerRef}
+                                    {...provided.draggableProps}
+                                    className={`flex items-center group gap-1 rounded-sm pr-1 transition-colors ${
+                                      isActivePage ? 'bg-[#C55221]/10' : 'hover:bg-[#EFECE5]'
+                                    }`}
                                   >
-                                    <div 
-                                      {...provided.dragHandleProps} 
-                                      className="shrink-0 opacity-0 group-hover:opacity-100 transition-opacity p-1 text-slate-300 cursor-grab active:cursor-grabbing hover:text-slate-900"
+                                    <div
+                                      {...provided.dragHandleProps}
+                                      title="Drag to reorder"
+                                      className="shrink-0 pl-1.5 py-2 text-[#524C44]/35 group-hover:text-[#524C44] transition-colors cursor-grab active:cursor-grabbing"
                                     >
                                       <GripVertical size={12} />
                                     </div>
-                                    <div className="flex-1 min-w-0">
-                                      {renderTabButton(`page::${page.id}`)}
-                                    </div>
-                                    {/* Hover Actions */}
-                                    <div className="absolute right-2 opacity-0 group-hover:opacity-100 transition-all flex items-center gap-1 scale-90 group-hover:scale-100">
-                                      <button
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          setPageToDelete(page);
-                                        }}
-                                        className="p-1.5 bg-[#FFFEFB] shadow-sm border border-slate-100 hover:bg-red-50 text-slate-400 hover:text-red-500 rounded-sm transition-colors"
-                                        title="Delete Page"
-                                      >
-                                        <Trash2 size={12} />
-                                      </button>
-                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setActiveSettingsTab(`page::${page.id}`);
+                                        setActiveTab('settings');
+                                      }}
+                                      className={`flex-1 min-w-0 py-2 px-1.5 text-left flex items-center gap-1.5 cursor-pointer ${
+                                        isActivePage ? 'text-[#C55221]' : isHiddenOrDraft ? 'text-[#524C44]/65' : 'text-[#1A1715]'
+                                      }`}
+                                    >
+                                      {page.isHome && (
+                                        <span title="Home page" className="shrink-0 inline-flex">
+                                          <Home size={11} className="text-[#C55221]" />
+                                        </span>
+                                      )}
+                                      <span className="font-mono text-[10px] uppercase tracking-[0.14em] font-bold truncate">
+                                        {page.title || 'Untitled'}
+                                      </span>
+                                      {isHiddenOrDraft && (
+                                        <span title={page.enabled === false ? 'Draft / Offline' : 'Hidden from menu'} className="shrink-0 inline-flex">
+                                          <EyeOff size={10} className="text-[#524C44]/60" />
+                                        </span>
+                                      )}
+                                    </button>
+                                    <span className="font-mono text-[9px] text-[#524C44]/60 group-hover:hidden pr-1.5 shrink-0 tabular-nums">
+                                      {secCount}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setPageToDelete(page);
+                                      }}
+                                      className="hidden group-hover:flex p-1 text-[#524C44] hover:text-red-600 hover:bg-red-50 rounded-sm transition-colors cursor-pointer shrink-0"
+                                      title="Delete Page"
+                                    >
+                                      <Trash2 size={12} />
+                                    </button>
                                   </div>
                                 )}
                               </DraggableAny>
@@ -4075,8 +4208,6 @@ const setCustomPages = React.useCallback((updater: (prev: any[]) => any[]) => {
                       )}
                     </Droppable>
                   </DragDropContext>
-                  
-                  {/* Add Page Placeholder if empty - REMOVED AS IT WAS DUPLICATE */}
                 </div>
               </motion.div>
             </div>
@@ -4086,64 +4217,71 @@ const setCustomPages = React.useCallback((updater: (prev: any[]) => any[]) => {
             {(() => {
               const deletedPages = (settings.customPages || []).filter((p: any) => p.deletedAt);
               if (deletedPages.length === 0) return null;
-              
+
               return (
-                <div className="mt-4">
-                  <div className="flex items-center justify-between px-5 mb-2 group">
-                    <div className="flex items-center gap-2 cursor-default">
-                      <Trash2 size={10} className="text-slate-400" />
-                      <span className="text-[10px] uppercase tracking-[0.2em] font-black text-slate-400">Deleted Pages</span>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      <button 
+                <div className="mt-4 pt-3 border-t border-[#D6D0C4]/60">
+                  <div className="flex items-center justify-between px-4 mb-1.5 group">
+                    <button
+                      type="button"
+                      onClick={() => setIsDeletedPagesExpanded(!isDeletedPagesExpanded)}
+                      className="flex items-center gap-2 cursor-pointer text-[#524C44] hover:text-[#1A1715] transition-colors"
+                    >
+                      <Trash2 size={11} />
+                      <span className="font-mono text-[10px] uppercase tracking-[0.16em] font-bold">
+                        Deleted ({deletedPages.length})
+                      </span>
+                    </button>
+                    <div className="flex items-center gap-0.5">
+                      <button
+                        type="button"
                         onClick={(e) => {
                           e.stopPropagation();
                           handleEmptyDeletedPages();
                         }}
                         title="Empty Trash"
-                        className="p-1 hover:bg-slate-100 rounded-sm text-slate-400 hover:text-red-600 transition-colors"
+                        className="p-1 hover:bg-red-50 rounded-sm text-[#524C44]/70 hover:text-red-600 transition-colors cursor-pointer"
                       >
                         <Trash size={12} />
                       </button>
-                      <button 
+                      <button
+                        type="button"
                         onClick={(e) => {
                           e.stopPropagation();
                           setIsDeletedPagesExpanded(!isDeletedPagesExpanded);
                         }}
-                        className="p-1 hover:bg-slate-100 rounded-sm text-slate-400 hover:text-slate-900 transition-colors"
+                        className="p-1 hover:bg-[#EFECE5] rounded-sm text-[#524C44]/70 hover:text-[#1A1715] transition-colors cursor-pointer"
                       >
                         {isDeletedPagesExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
                       </button>
                     </div>
                   </div>
-                  
+
                   <motion.div
                     initial={false}
                     animate={{ height: isDeletedPagesExpanded ? 'auto' : 0, opacity: isDeletedPagesExpanded ? 1 : 0 }}
-                    className="overflow-hidden ml-4 pl-4 border-l border-slate-100"
+                    className="overflow-hidden ml-3 pl-3 border-l border-[#D6D0C4]"
                   >
-                    <div className="flex flex-col gap-1 px-1">
+                    <div className="flex flex-col gap-1 py-1">
                       {deletedPages.map((page: any) => (
-                        <div key={page.id} className="flex items-center group relative p-1 bg-slate-50/20 rounded-sm border border-transparent hover:border-slate-100 hover:bg-slate-50 transition-all">
-                          <div className="flex-1 px-3 py-2 text-[9px] uppercase tracking-[0.2em] font-bold text-slate-400 line-through truncate opacity-60">
+                        <div key={page.id} className="flex items-center justify-between group px-2 py-1.5 rounded-sm hover:bg-[#EFECE5] transition-colors">
+                          <span className="font-mono text-[9px] uppercase tracking-[0.14em] font-bold text-[#524C44]/60 line-through truncate">
                             {page.title}
-                          </div>
-                          <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-all mr-1 pr-1">
-                            <button 
-                              onClick={() => handleRestorePage(page.id)}
-                              className="p-1.5 hover:bg-[#C55221]/10 text-[#C55221] rounded-sm transition-colors cursor-pointer"
-                                  title="Restore Page"
-                                >
-                                  <RotateCcw size={12} />
-                                </button>
-                              </div>
-                            </div>
-                          ))}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleRestorePage(page.id)}
+                            className="p-1 hover:bg-[#C55221]/10 text-[#C55221] rounded-sm transition-colors cursor-pointer shrink-0 opacity-75 group-hover:opacity-100"
+                            title="Restore Page"
+                          >
+                            <RotateCcw size={12} />
+                          </button>
                         </div>
-                      </motion.div>
+                      ))}
                     </div>
-                  );
-                })()}
+                  </motion.div>
+                </div>
+              );
+            })()}
           </div>
 
 
@@ -4203,18 +4341,16 @@ const setCustomPages = React.useCallback((updater: (prev: any[]) => any[]) => {
               className="max-w-6xl mx-auto"
             >
               {activeTab === 'site-styles' ? (
-                <div className="bg-[#FFFEFB] p-8 md:p-12 shadow-2xs border border-[#D6D0C4] rounded-sm">
-              <div className="w-auto space-y-12">
-                <div className="pb-8 border-b border-[#D6D0C4]/60">
-                  <h2 className="font-display-impeccable font-bold text-3xl text-[#1A1715] flex items-center gap-3">
-                    <Palette className="text-[#C55221]" size={28} />
-                    Site Styles
-                  </h2>
-                  <p className="text-[#524C44] mt-2">Manage your global color palette and typography across the entire website.</p>
+                <div className="bg-[#FFFEFB] p-5 md:p-8 shadow-2xs border border-[#D6D0C4] rounded-lg">
+                  <SiteStylesEditor
+                    settings={settings}
+                    setSettings={setSettings}
+                    isFreeAccount={isFreeAccount}
+                    onUpgradeClick={() => setIsUpgradeModalOpen(true)}
+                    onSave={(next) => saveSettingsFast(next)}
+                    isSaving={savingSettings}
+                  />
                 </div>
-                <SiteStylesEditor settings={settings} setSettings={setSettings} isFreeAccount={isFreeAccount} onUpgradeClick={() => setIsUpgradeModalOpen(true)} />
-              </div>
-            </div>
           ) : activeTab === 'gift-tracker' ? (
             <div className="bg-[#FFFEFB] p-8 md:p-12 shadow-2xs border border-[#D6D0C4] rounded-sm">
               <div className="w-auto space-y-12">
@@ -4995,15 +5131,20 @@ const setCustomPages = React.useCallback((updater: (prev: any[]) => any[]) => {
 
           ) : (
             /* ══ SETTINGS TAB ══ */
-            <div className="bg-[#FFFEFB] p-8 md:p-12 shadow-2xs border border-[#D6D0C4] rounded-sm">
-              <div className="w-auto space-y-12">
-                <h2 className="font-display-impeccable font-bold text-3xl text-[#1A1715] flex items-center gap-3">
-                  <SettingsIcon className="text-[#C55221]" />
-                  Website Content
-                </h2>
+            <div className="bg-[#FFFEFB] p-6 md:p-10 shadow-2xs border border-[#D6D0C4] rounded-sm">
+              <div className="w-auto space-y-8">
+                {/* Compact eyebrow instead of duplicate large title */}
+                <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.2em] text-[#524C44]">
+                  <SettingsIcon size={13} className="text-[#C55221]" />
+                  <span>Website Content</span>
+                  <span className="text-[#D6D0C4]">/</span>
+                  <span className="text-[#1A1715] font-bold">
+                    {activeSettingsTab === 'Site Settings' ? 'Site Settings' : getTabLabel(activeSettingsTab)}
+                  </span>
+                </div>
 
                 {/* Mobile tab strip */}
-                <div className="flex md:hidden bg-[#EFECE5] p-1 mb-8 rounded-sm overflow-x-auto gap-1">
+                <div className="flex md:hidden bg-[#EFECE5] p-1 rounded-sm overflow-x-auto gap-1 border border-[#D6D0C4]/60">
                   {settingsTabs.map((tab) => (
                     <button key={tab} onClick={() => {
                       if (tab === '__add_page__') {
@@ -5023,13 +5164,12 @@ const setCustomPages = React.useCallback((updater: (prev: any[]) => any[]) => {
                         const mobileNewSettings = { ...settings, customPages: [...(settings.customPages || []), newPage] };
                         setSettings(mobileNewSettings);
                         setActiveSettingsTab(`page::${newPage.id}`);
-                        // Auto-save so live site sees the new page immediately
                         saveSettingsFast(mobileNewSettings);
                       } else {
                         setActiveSettingsTab(tab);
                       }
                     }}
-                      className={`px-4 py-2 text-[10px] uppercase tracking-widest font-bold rounded-lg whitespace-nowrap transition-colors cursor-pointer ${activeSettingsTab === tab ? 'bg-[#C55221] shadow-sm text-white' : tab === '__add_page__' ? 'text-[#C55221] border border-dashed border-[#C55221]/40' : 'text-[#1A1715] hover:text-[#C55221]'}`}
+                      className={`px-4 py-2 font-mono text-[10px] uppercase tracking-widest font-bold rounded-sm whitespace-nowrap transition-colors cursor-pointer ${activeSettingsTab === tab ? 'bg-[#C55221] text-white' : tab === '__add_page__' ? 'text-[#C55221] border border-dashed border-[#C55221]/40' : 'text-[#1A1715] hover:text-[#C55221]'}`}
                     >
                       {getTabLabel(tab)}
                     </button>
@@ -5037,216 +5177,364 @@ const setCustomPages = React.useCallback((updater: (prev: any[]) => any[]) => {
                 </div>
 
                 {/* ── WEBSITE SETTINGS ── */}
-                {activeSettingsTab === 'Site Settings' && (
+                {activeSettingsTab === 'Site Settings' && (() => {
+                  const currentSlug = settings.slug || 'my-wedding';
+                  const fullSiteUrl = getPublicSiteUrl(`/w/${currentSlug}`);
+                  const currentStatus: 'draft' | 'live' | 'maintenance' = settings.maintenanceModeEnabled
+                    ? 'maintenance'
+                    : settings.isPublished
+                      ? 'live'
+                      : 'draft';
+                  const initialsText = settings.coupleNames
+                    ? settings.coupleNames.split(' & ').map((n: string) => n.trim()[0] || '').filter(Boolean).join(' & ')
+                    : 'J & M';
+
+                  return (
                   <div className="space-y-8">
-                    <div className="pb-6 border-b border-[#D6D0C4]">
-                      <h4 className="font-display-impeccable font-bold text-3xl font-semibold text-[#1A1715] tracking-tight">Site Settings</h4>
-                      <p className="text-[#524C44] text-sm mt-1.5">Configure your global website details, domain slug, visibility status, and administrator controls.</p>
+                    {/* Header + Quick-jump strip */}
+                    <div className="pb-6 border-b border-[#D6D0C4] flex flex-col gap-5">
+                      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+                        <div>
+                          <h2 className="font-display-impeccable font-bold text-3xl text-[#1A1715] tracking-tight">
+                            Site Settings
+                          </h2>
+                          <p className="text-[#524C44] text-sm mt-1">
+                            Manage your couple identity, URL, navigation layout, invitations, and live visibility.
+                          </p>
+                        </div>
+                        <span className={`inline-flex items-center gap-2 self-start sm:self-auto px-3 py-1.5 rounded-sm border font-mono text-[10px] uppercase tracking-wider font-bold ${
+                          currentStatus === 'live'
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                            : currentStatus === 'maintenance'
+                              ? 'bg-amber-50 border-amber-200 text-amber-800'
+                              : 'bg-[#EFECE5] border-[#D6D0C4] text-[#524C44]'
+                        }`}>
+                          <span className={`w-2 h-2 rounded-full ${
+                            currentStatus === 'live'
+                              ? 'bg-emerald-600'
+                              : currentStatus === 'maintenance'
+                                ? 'bg-amber-600'
+                                : 'bg-[#524C44]/60'
+                          }`} />
+                          {currentStatus === 'live' ? 'Live' : currentStatus === 'maintenance' ? 'Maintenance' : 'Draft'}
+                        </span>
+                      </div>
+
+                      <nav className="flex flex-wrap gap-2">
+                        {[
+                          { href: '#ss-identity', label: 'Couple Details' },
+                          { href: '#ss-navigation', label: 'Navigation' },
+                          { href: '#ss-invitations', label: 'Invitations' },
+                          { href: '#ss-visibility', label: 'Visibility' },
+                          ...(isSuperAdmin(user?.email, user?.uid) ? [{ href: '#ss-developer', label: 'Developer' }] : []),
+                          { href: '#ss-danger', label: 'Danger Zone' },
+                        ].map((item) => (
+                          <a
+                            key={item.href}
+                            href={item.href}
+                            className="font-mono text-[10px] uppercase tracking-wider font-semibold px-3 py-1.5 rounded-sm border border-[#D6D0C4] bg-[#F8F6F1] text-[#524C44] hover:text-[#C55221] hover:border-[#C55221]/50 transition-colors"
+                          >
+                            {item.label}
+                          </a>
+                        ))}
+                      </nav>
                     </div>
-                    
-                    <div className="space-y-8">
-                      {/* 1. Couple Details Card */}
-                      <section className="bg-[#FFFEFB] p-8 border border-[#D6D0C4] rounded-sm shadow-2xs transition-all duration-200 space-y-6">
-                        <div className="flex items-center gap-3 pb-4 border-b border-[#D6D0C4]/60">
-                          <div className="w-10 h-10 rounded-sm bg-[#C55221]/10 flex items-center justify-center text-[#C55221]">
-                            <Heart size={20} className="fill-[#C55221]/15" />
+
+                    <div className="divide-y divide-[#D6D0C4]/70">
+                      {/* 1. Couple Details — 2-column row */}
+                      <section id="ss-identity" className="py-8 first:pt-2 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 scroll-mt-24">
+                        <div className="lg:col-span-4 space-y-2">
+                          <div className="flex items-center gap-2.5">
+                            <div className="w-8 h-8 rounded-sm bg-[#C55221]/10 flex items-center justify-center text-[#C55221] shrink-0">
+                              <Heart size={16} />
+                            </div>
+                            <h3 className="font-serif text-lg font-bold text-[#1A1715]">Couple Details</h3>
                           </div>
-                          <div>
-                            <h4 className="font-serif text-lg font-bold text-[#1A1715]">Couple Details</h4>
-                            <p className="text-[#524C44] text-xs mt-0.5">Define your names and website URL path.</p>
-                          </div>
+                          <p className="text-[#524C44] text-xs leading-relaxed">
+                            Set your display title, public wedding URL, and choose between a text mark or uploaded logo.
+                          </p>
                         </div>
 
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                          <div className="space-y-3">
-                            <label className="text-[10px] uppercase tracking-widest text-slate-400 font-black block">Couple Name / Title</label>
-                            <input 
-                              className="w-full rounded-sm border border-slate-200 bg-slate-50/20 px-4 py-3 text-sm focus:bg-[#FFFEFB] focus:outline-none focus:ring-2 focus:ring-slate-900/5 focus:border-slate-900 transition-all duration-200" 
-                              value={settings.coupleNames || ''} 
-                              onChange={(e) => setSettings((p: any) => ({ ...p, coupleNames: e.target.value }))} 
-                              placeholder="john-and-mary"
-                            />
-                            <div className="flex items-center gap-2 mt-2">
-                              <label className="flex items-center gap-2.5 cursor-pointer select-none">
-                                <input 
-                                  type="checkbox" 
-                                  className="w-4 h-4 rounded-md border-slate-300 text-slate-900 focus:ring-slate-500 accent-slate-900 transition-colors cursor-pointer" 
-                                  checked={!!settings.showInitials} 
-                                  onChange={(e) => setSettings((p: any) => ({ ...p, showInitials: e.target.checked }))} 
+                        <div className="lg:col-span-8 bg-[#FFFEFB] p-6 border border-[#D6D0C4] rounded-sm space-y-6">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                            <div className="space-y-2">
+                              <label className="font-mono text-[10px] uppercase tracking-widest text-[#524C44] font-bold block">
+                                Couple Name / Title
+                              </label>
+                              <input
+                                className="w-full rounded-sm border border-[#D6D0C4] bg-[#F8F6F1]/50 px-3.5 py-2.5 text-sm text-[#1A1715] focus:bg-[#FFFEFB] focus:outline-none focus:ring-2 focus:ring-[#C55221]/15 focus:border-[#C55221] transition-all"
+                                value={settings.coupleNames || ''}
+                                onChange={(e) => setSettings((p: any) => ({ ...p, coupleNames: e.target.value }))}
+                                placeholder="John & Mary"
+                              />
+                              <label className="flex items-center gap-2 pt-1 cursor-pointer select-none">
+                                <input
+                                  type="checkbox"
+                                  className="w-3.5 h-3.5 rounded-sm border-[#D6D0C4] accent-[#C55221] cursor-pointer"
+                                  checked={!!settings.showInitials}
+                                  onChange={(e) => setSettings((p: any) => ({ ...p, showInitials: e.target.checked }))}
                                 />
-                                <span className="text-[10px] uppercase tracking-widest text-slate-600 font-bold">Use initials instead of full names</span>
+                                <span className="font-mono text-[10px] uppercase tracking-wider text-[#524C44] font-semibold">
+                                  Show initials only ({initialsText || 'J & M'})
+                                </span>
                               </label>
                             </div>
-                          </div>
 
-                          <div className="space-y-3">
-                            <label className="text-[10px] uppercase tracking-widest text-slate-400 font-black block">Website URL / Slug</label>
-                            <input 
-                              className="w-full rounded-sm border border-slate-200 bg-slate-50/20 px-4 py-3 text-sm focus:bg-[#FFFEFB] focus:outline-none focus:ring-2 focus:ring-slate-900/5 focus:border-slate-900 transition-all duration-200" 
-                              value={settings.slug || ''} 
-                              onChange={(e) => setSettings((p: any) => ({ ...p, slug: e.target.value.toLowerCase().replace(/\s+/g, '-') }))} 
-                              placeholder="my-wedding"
-                            />
-                            <div className="flex items-center gap-1.5 text-[11px] text-slate-500 mt-1.5 px-1 bg-slate-50/70 py-1 rounded-md border border-slate-100 w-fit">
-                              <Globe size={12} className="text-slate-400" />
-                              <span className="truncate">Preview URL: </span>
-                              <span className="font-semibold text-slate-800 font-mono">/w/{settings.slug || 'my-wedding'}</span>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="pt-6 border-t border-slate-100">
-                          <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-4 gap-2">
-                            <div>
-                              <label className="text-[10px] uppercase tracking-widest text-slate-400 font-black block">Couple Logo Strategy</label>
-                              <p className="text-[11px] text-slate-400 mt-0.5">Use an uploaded graphical logo or simple styled text.</p>
-                            </div>
-                            <div className="flex bg-slate-100 p-1 rounded-sm self-start sm:self-auto border border-slate-200/50">
-                              {[
-                                { label: 'Text Brand', value: 'text' },
-                                { label: 'Uploaded Image Logo', value: 'image' }
-                              ].map((opt) => (
-                                <button
-                                  key={opt.value}
-                                  type="button"
-                                  onClick={() => setSettings((p: any) => ({ ...p, logoType: opt.value }))}
-                                  className={`px-4 py-2 text-[10px] uppercase tracking-widest font-black rounded-lg transition-all ${
-                                    (settings.logoType || 'text') === opt.value
-                                      ? 'bg-[#FFFEFB] text-slate-900 shadow-sm'
-                                      : 'text-slate-400 hover:text-slate-600'
-                                  }`}
-                                >
-                                  {opt.label}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-
-                          <div className="p-4 rounded-sm bg-slate-50/50 border border-slate-100">
-                            <ImageUploadInput 
-                              label="Upload Monogram or Logo" 
-                              value={settings.coupleLogo} 
-                              onChange={(url: string) => setSettings((p: any) => ({ ...p, coupleLogo: url }))} 
-                              mediaLibrary={combinedMediaLibrary} 
-                              onMediaLibraryUpdate={addToMediaLibrary} onDeleteImage={deleteFromMediaLibrary} 
-                              isLocked={isFreeAccount}
-                              onUpgradeClick={() => setIsUpgradeModalOpen(true)}
-                            />
-                          </div>
-                        </div>
-                      </section>
-
-                      {/* 2. Navigation Menu Card */}
-                      <section className="bg-[#FFFEFB] p-8 border border-[#D6D0C4] rounded-sm shadow-2xs transition-all duration-200 space-y-6">
-                        <div className="flex items-center gap-3 pb-4 border-b border-[#D6D0C4]/60">
-                          <div className="w-10 h-10 rounded-sm bg-[#C55221]/10 text-[#C55221] flex items-center justify-center">
-                            <Layout size={20} />
-                          </div>
-                          <div>
-                            <h4 className="font-serif text-lg font-bold text-[#1A1715]">Navigation Menu</h4>
-                            <p className="text-[#524C44] text-xs mt-0.5">Design the menu alignment and behaviors.</p>
-                          </div>
-                        </div>
-
-                        <div className="space-y-6">
-                          <div className="space-y-3">
-                            <label className="text-[10px] uppercase tracking-widest text-[#524C44] font-black block">NavBar Menu Position (Desktop)</label>
-                            <div className="flex gap-2 bg-[#EFECE5] p-1 rounded-sm border border-[#D6D0C4]">
-                              {[
-                                { label: 'Align Left', value: 'left' },
-                                { label: 'Align Center', value: 'center' },
-                                { label: 'Align Right', value: 'right' }
-                              ].map((opt) => (
-                                <button
-                                  key={opt.value}
-                                  type="button"
-                                  onClick={() => setSettings((p: any) => ({ ...p, navAlignment: opt.value }))}
-                                  className={`flex-1 py-3 text-[10px] uppercase tracking-widest font-black rounded-lg transition-all cursor-pointer ${
-                                    (settings.navAlignment || 'center') === opt.value
-                                      ? 'bg-[#C55221] text-white shadow-sm'
-                                      : 'bg-transparent text-[#1A1715] hover:text-[#C55221]'
-                                  }`}
-                                >
-                                  {opt.label}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                          
-                          <div className="pt-4 border-t border-[#D6D0C4]/60 flex items-center justify-between">
-                            <div>
-                              <label className="text-[11px] uppercase tracking-widest text-[#1A1715] font-bold block">Sticky Header Navigation</label>
-                              <p className="text-xs text-[#524C44] mt-0.5">Fix the menu at the top of the browser screen while users scroll down.</p>
-                            </div>
-                            <SectionToggle 
-                              enabled={settings.navSticky !== false} 
-                              onToggle={() => setSettings((p: any) => ({ ...p, navSticky: !(settings.navSticky !== false) }))} 
-                            />
-                          </div>
-                        </div>
-                      </section>
-
-                      {/* 3. Interactions & Invitation Buttons Card */}
-                      <section className="bg-[#FFFEFB] p-8 border border-[#D6D0C4] rounded-sm shadow-2xs transition-all duration-200 space-y-6">
-                        <div className="flex items-center gap-3 pb-4 border-b border-[#D6D0C4]/60">
-                          <div className="w-10 h-10 rounded-sm bg-[#EFECE5] text-[#1A1715] border border-[#D6D0C4] flex items-center justify-center">
-                            <Mail size={20} />
-                          </div>
-                          <div>
-                            <h4 className="font-serif text-lg font-bold text-[#1A1715]">Interactions & Invitations</h4>
-                            <p className="text-[#524C44] text-xs mt-0.5">Control call-to-actions and physical/digital file attachments.</p>
-                          </div>
-                        </div>
-
-                        <div className="space-y-6">
-                          <div className="flex items-center justify-between">
-                            <div>
-                              <label className="text-[11px] uppercase tracking-widest text-slate-600 font-bold block">Show "View Invitation" Action</label>
-                              <p className="text-xs text-slate-400 mt-0.5">Enables a visual link to open the digital layout directly.</p>
-                            </div>
-                            <SectionToggle 
-                              enabled={settings.enableViewInvitation !== false} 
-                              onToggle={() => setSettings((p: any) => ({ ...p, enableViewInvitation: !(settings.enableViewInvitation !== false) }))} 
-                            />
-                          </div>
-
-                          <div className="pt-6 border-t border-slate-100 space-y-4">
-                            <div className="flex items-center justify-between">
-                              <div>
-                                <label className="text-[11px] uppercase tracking-widest text-slate-600 font-bold block">Digital Invitation Modal & Gallery</label>
-                                <p className="text-xs text-slate-400 mt-0.5">Showcase cards in a responsive lightbox carousel.</p>
+                            <div className="space-y-2">
+                              <label className="font-mono text-[10px] uppercase tracking-widest text-[#524C44] font-bold block">
+                                Website URL / Slug
+                              </label>
+                              <div className="flex items-stretch border border-[#D6D0C4] rounded-sm bg-[#F8F6F1]/50 focus-within:bg-[#FFFEFB] focus-within:border-[#C55221] focus-within:ring-2 focus-within:ring-[#C55221]/15 transition-all overflow-hidden">
+                                <span className="flex items-center px-3 bg-[#EFECE5] border-r border-[#D6D0C4] font-mono text-xs text-[#524C44] shrink-0">
+                                  /w/
+                                </span>
+                                <input
+                                  className="flex-1 min-w-0 bg-transparent px-3 py-2.5 text-sm font-mono text-[#1A1715] outline-none"
+                                  value={settings.slug || ''}
+                                  onChange={(e) => setSettings((p: any) => ({ ...p, slug: e.target.value.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '') }))}
+                                  placeholder="my-wedding"
+                                />
                               </div>
-                              <SectionToggle 
-                                enabled={settings.enableDigitalInvitation} 
-                                onToggle={() => setSettings((p: any) => ({ ...p, enableDigitalInvitation: !p.enableDigitalInvitation }))} 
+                              <div className="flex items-center gap-2 pt-1">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    navigator.clipboard?.writeText(fullSiteUrl);
+                                    setSlugCopied(true);
+                                    setTimeout(() => setSlugCopied(false), 1800);
+                                  }}
+                                  className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider font-semibold text-[#524C44] hover:text-[#C55221] transition-colors cursor-pointer"
+                                >
+                                  {slugCopied ? <Check size={12} className="text-emerald-600" /> : <Copy size={12} />}
+                                  {slugCopied ? 'Copied!' : 'Copy Link'}
+                                </button>
+                                <span className="text-[#D6D0C4]">·</span>
+                                <a
+                                  href={fullSiteUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider font-semibold text-[#524C44] hover:text-[#C55221] transition-colors"
+                                >
+                                  <ExternalLink size={11} />
+                                  Open Site
+                                </a>
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="pt-5 border-t border-[#EFECE5] space-y-4">
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                              <div>
+                                <label className="font-mono text-[10px] uppercase tracking-widest text-[#524C44] font-bold block">
+                                  Couple Logo Strategy
+                                </label>
+                                <p className="text-[11px] text-[#524C44]/80 mt-0.5">
+                                  Display styled text or upload your own monogram image.
+                                </p>
+                              </div>
+                              <div className="flex bg-[#EFECE5] p-1 rounded-sm self-start sm:self-auto border border-[#D6D0C4]">
+                                {[
+                                  { label: 'Text Brand', value: 'text' },
+                                  { label: 'Image Logo', value: 'image' }
+                                ].map((opt) => (
+                                  <button
+                                    key={opt.value}
+                                    type="button"
+                                    onClick={() => setSettings((p: any) => ({ ...p, logoType: opt.value }))}
+                                    className={`px-3.5 py-1.5 font-mono text-[10px] uppercase tracking-wider font-bold rounded-sm transition-all cursor-pointer ${
+                                      (settings.logoType || 'text') === opt.value
+                                        ? 'bg-[#FFFEFB] text-[#1A1715] shadow-xs'
+                                        : 'text-[#524C44] hover:text-[#1A1715]'
+                                    }`}
+                                  >
+                                    {opt.label}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+
+                            {/* Live mini header preview */}
+                            <div className="p-4 rounded-sm bg-[#F8F6F1] border border-[#D6D0C4]/80 flex items-center justify-between gap-4">
+                              <span className="font-mono text-[9px] uppercase tracking-widest text-[#524C44]/80 font-bold shrink-0">
+                                Header Preview
+                              </span>
+                              <div className="flex items-center justify-center min-h-[36px] flex-1">
+                                {(settings.logoType === 'image' && settings.coupleLogo) ? (
+                                  <img src={settings.coupleLogo} alt="Couple logo preview" className="max-h-9 w-auto object-contain" />
+                                ) : (
+                                  <span className="font-serif text-lg font-bold text-[#1A1715] tracking-wide">
+                                    {settings.showInitials && settings.coupleNames
+                                      ? initialsText
+                                      : (settings.coupleNames || 'John & Mary')}
+                                  </span>
+                                )}
+                              </div>
+                              <span className="font-mono text-[9px] uppercase tracking-widest text-[#524C44]/60 hidden sm:inline shrink-0">
+                                {settings.logoType === 'image' ? 'Image' : settings.showInitials ? 'Initials' : 'Text'}
+                              </span>
+                            </div>
+
+                            {/* Only show uploader when Image Logo is selected */}
+                            {settings.logoType === 'image' && (
+                              <div className="p-4 rounded-sm bg-[#F8F6F1] border border-[#D6D0C4]">
+                                <ImageUploadInput
+                                  label="Upload Monogram or Logo"
+                                  value={settings.coupleLogo}
+                                  onChange={(url: string) => setSettings((p: any) => ({ ...p, coupleLogo: url }))}
+                                  mediaLibrary={combinedMediaLibrary}
+                                  onMediaLibraryUpdate={addToMediaLibrary}
+                                  onDeleteImage={deleteFromMediaLibrary}
+                                  isLocked={isFreeAccount}
+                                  onUpgradeClick={() => setIsUpgradeModalOpen(true)}
+                                />
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </section>
+
+                      {/* 2. Navigation Menu — 2-column row */}
+                      <section id="ss-navigation" className="py-8 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 scroll-mt-24">
+                        <div className="lg:col-span-4 space-y-2">
+                          <div className="flex items-center gap-2.5">
+                            <div className="w-8 h-8 rounded-sm bg-[#C55221]/10 text-[#C55221] flex items-center justify-center shrink-0">
+                              <Layout size={16} />
+                            </div>
+                            <h3 className="font-serif text-lg font-bold text-[#1A1715]">Navigation Menu</h3>
+                          </div>
+                          <p className="text-[#524C44] text-xs leading-relaxed">
+                            Choose how your desktop header arranges your name and menu links while guests scroll.
+                          </p>
+                        </div>
+
+                        <div className="lg:col-span-8 bg-[#FFFEFB] p-6 border border-[#D6D0C4] rounded-sm space-y-6">
+                          <div className="space-y-3">
+                            <label className="font-mono text-[10px] uppercase tracking-widest text-[#524C44] font-bold block">
+                              NavBar Menu Position (Desktop)
+                            </label>
+                            <div className="grid grid-cols-3 gap-3">
+                              {[
+                                { label: 'Left', value: 'left' },
+                                { label: 'Center', value: 'center' },
+                                { label: 'Right', value: 'right' }
+                              ].map((opt) => {
+                                const active = (settings.navAlignment || 'center') === opt.value;
+                                return (
+                                  <button
+                                    key={opt.value}
+                                    type="button"
+                                    onClick={() => setSettings((p: any) => ({ ...p, navAlignment: opt.value }))}
+                                    className={`p-3 rounded-sm border transition-all cursor-pointer flex flex-col items-center gap-2.5 ${
+                                      active
+                                        ? 'border-[#C55221] bg-[#C55221]/5 text-[#C55221]'
+                                        : 'border-[#D6D0C4] bg-[#F8F6F1]/60 text-[#524C44] hover:border-[#1A1715]/40'
+                                    }`}
+                                  >
+                                    {/* Mini wireframe header */}
+                                    <div className={`w-full h-8 rounded-sm border px-2 flex items-center ${
+                                      active ? 'border-[#C55221]/40 bg-[#FFFEFB]' : 'border-[#D6D0C4] bg-[#FFFEFB]'
+                                    } ${
+                                      opt.value === 'left'
+                                        ? 'justify-between'
+                                        : opt.value === 'center'
+                                          ? 'justify-center gap-2'
+                                          : 'justify-between flex-row-reverse'
+                                    }`}>
+                                      <span className={`h-2 w-5 rounded-[1px] ${active ? 'bg-[#C55221]' : 'bg-[#1A1715]'}`} />
+                                      <div className="flex items-center gap-1">
+                                        <span className="h-1 w-3 bg-[#D6D0C4] rounded-[1px]" />
+                                        <span className="h-1 w-3 bg-[#D6D0C4] rounded-[1px]" />
+                                        <span className="h-1 w-3 bg-[#D6D0C4] rounded-[1px]" />
+                                      </div>
+                                    </div>
+                                    <span className="font-mono text-[10px] uppercase tracking-widest font-bold">
+                                      Align {opt.label}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+
+                          <div className="pt-5 border-t border-[#EFECE5] flex items-center justify-between gap-4">
+                            <div>
+                              <label className="text-xs font-bold text-[#1A1715] block">Sticky Header Navigation</label>
+                              <p className="text-xs text-[#524C44] mt-0.5">Keep the menu pinned to the top of the screen while scrolling.</p>
+                            </div>
+                            <SectionToggle
+                              enabled={settings.navSticky !== false}
+                              onToggle={() => setSettings((p: any) => ({ ...p, navSticky: !(settings.navSticky !== false) }))}
+                            />
+                          </div>
+                        </div>
+                      </section>
+
+                      {/* 3. Interactions & Invitations — 2-column row */}
+                      <section id="ss-invitations" className="py-8 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 scroll-mt-24">
+                        <div className="lg:col-span-4 space-y-2">
+                          <div className="flex items-center gap-2.5">
+                            <div className="w-8 h-8 rounded-sm bg-[#EFECE5] text-[#1A1715] border border-[#D6D0C4] flex items-center justify-center shrink-0">
+                              <Mail size={16} />
+                            </div>
+                            <h3 className="font-serif text-lg font-bold text-[#1A1715]">Interactions & Invitations</h3>
+                          </div>
+                          <p className="text-[#524C44] text-xs leading-relaxed">
+                            Control invitation buttons and attach downloadable cards or gallery images for guests.
+                          </p>
+                        </div>
+
+                        <div className="lg:col-span-8 bg-[#FFFEFB] p-6 border border-[#D6D0C4] rounded-sm space-y-5">
+                          <div className="flex items-center justify-between gap-4">
+                            <div>
+                              <label className="text-xs font-bold text-[#1A1715] block">Show "View Invitation" Action</label>
+                              <p className="text-xs text-[#524C44] mt-0.5">Display a direct button to open your digital invitation layout.</p>
+                            </div>
+                            <SectionToggle
+                              enabled={settings.enableViewInvitation !== false}
+                              onToggle={() => setSettings((p: any) => ({ ...p, enableViewInvitation: !(settings.enableViewInvitation !== false) }))}
+                            />
+                          </div>
+
+                          <div className="pt-5 border-t border-[#EFECE5] space-y-4">
+                            <div className="flex items-center justify-between gap-4">
+                              <div>
+                                <label className="text-xs font-bold text-[#1A1715] block">Digital Invitation Modal & Gallery</label>
+                                <p className="text-xs text-[#524C44] mt-0.5">Showcase invitation cards inside a responsive lightbox gallery.</p>
+                              </div>
+                              <SectionToggle
+                                enabled={settings.enableDigitalInvitation}
+                                onToggle={() => setSettings((p: any) => ({ ...p, enableDigitalInvitation: !p.enableDigitalInvitation }))}
                               />
                             </div>
 
                             <AnimatePresence>
                               {settings.enableDigitalInvitation && (
-                                <motion.div 
+                                <motion.div
                                   initial={{ opacity: 0, height: 0 }}
                                   animate={{ opacity: 1, height: 'auto' }}
                                   exit={{ opacity: 0, height: 0 }}
                                   className="overflow-hidden"
                                 >
-                                  <div className="bg-slate-50/50 p-6 border border-slate-200/50 rounded-sm space-y-6 mt-2">
-                                    <MultiImageUploadInput 
-                                      label="Gallery Cards" 
-                                      urls={settings.digitalInvitationUrls || []} 
-                                      onChange={(urls) => setSettings((p: any) => ({ ...p, digitalInvitationUrls: urls }))} 
-                                      mediaLibrary={combinedMediaLibrary} 
-                                      onMediaLibraryUpdate={addToMediaLibrary} onDeleteImage={deleteFromMediaLibrary} 
+                                  <div className="bg-[#F8F6F1] p-5 border border-[#D6D0C4] rounded-sm space-y-5 mt-2">
+                                    <MultiImageUploadInput
+                                      label="Gallery Cards"
+                                      urls={settings.digitalInvitationUrls || []}
+                                      onChange={(urls) => setSettings((p: any) => ({ ...p, digitalInvitationUrls: urls }))}
+                                      mediaLibrary={combinedMediaLibrary}
+                                      onMediaLibraryUpdate={addToMediaLibrary}
+                                      onDeleteImage={deleteFromMediaLibrary}
                                     />
-                                    <div className="pt-4 border-t border-slate-200/60">
-                                      <label className="text-[10px] uppercase tracking-widest text-slate-400 font-black block mb-2">Legacy / PDF Attachment Link (Optional)</label>
-                                      <input 
-                                        placeholder="https://your-invitation-link.com" 
-                                        className="w-full rounded-sm border border-slate-200 bg-[#FFFEFB] px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900/5 focus:border-slate-900 transition-all duration-200" 
-                                        value={settings.digitalInvitationUrl || ""} 
-                                        onChange={e => setSettings((p: any) => ({ ...p, digitalInvitationUrl: e.target.value }))} 
+                                    <div className="pt-4 border-t border-[#D6D0C4]/70">
+                                      <label className="font-mono text-[10px] uppercase tracking-widest text-[#524C44] font-bold block mb-2">
+                                        Legacy / PDF Attachment Link (Optional)
+                                      </label>
+                                      <input
+                                        placeholder="https://your-invitation-link.com"
+                                        className="w-full rounded-sm border border-[#D6D0C4] bg-[#FFFEFB] px-3.5 py-2.5 text-sm text-[#1A1715] focus:outline-none focus:ring-2 focus:ring-[#C55221]/15 focus:border-[#C55221] transition-all"
+                                        value={settings.digitalInvitationUrl || ""}
+                                        onChange={e => setSettings((p: any) => ({ ...p, digitalInvitationUrl: e.target.value }))}
                                       />
-                                      <p className="text-[11px] text-slate-400 mt-2">If provided, this link acts as a fallback or secondary link.</p>
+                                      <p className="text-[11px] text-[#524C44]/80 mt-1.5">Used as a fallback or secondary download link if provided.</p>
                                     </div>
                                   </div>
                                 </motion.div>
@@ -5256,72 +5544,74 @@ const setCustomPages = React.useCallback((updater: (prev: any[]) => any[]) => {
                         </div>
                       </section>
 
-
-                      {/* 5. Website Status & Maintenance */}
-                      <section className="bg-[#FFFEFB] p-8 border border-[#D6D0C4] rounded-sm shadow-2xs transition-all duration-200 space-y-6">
-                        <div className="flex items-center gap-3 pb-4 border-b border-[#D6D0C4]/60">
-                          <div className="w-10 h-10 rounded-sm bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-700">
-                            <Globe size={20} />
+                      {/* 4. Visibility & Status — 3-state selector */}
+                      <section id="ss-visibility" className="py-8 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 scroll-mt-24">
+                        <div className="lg:col-span-4 space-y-2">
+                          <div className="flex items-center gap-2.5">
+                            <div className="w-8 h-8 rounded-sm bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-700 shrink-0">
+                              <Globe size={16} />
+                            </div>
+                            <h3 className="font-serif text-lg font-bold text-[#1A1715]">Visibility & Status</h3>
                           </div>
-                          <div>
-                            <h4 className="font-serif text-lg font-bold text-[#1A1715]">Visibility & Status</h4>
-                            <p className="text-[#524C44] text-xs mt-0.5">Control live access and maintenance messaging.</p>
-                          </div>
+                          <p className="text-[#524C44] text-xs leading-relaxed">
+                            Switch instantly between Draft, Live, or Maintenance mode. Changes save immediately.
+                          </p>
                         </div>
 
-                        <div className="flex items-center gap-4 p-5 rounded-sm bg-[#F8F6F1] border border-[#D6D0C4] mb-4">
-                          <div className="w-10 h-10 rounded-full flex items-center justify-center bg-[#FFFEFB] border border-[#D6D0C4] shrink-0">
-                            {settings.isPublished && !settings.maintenanceModeEnabled ? (
-                              <span className="inline-flex rounded-full h-3.5 w-3.5 bg-emerald-600"></span>
-                            ) : settings.maintenanceModeEnabled ? (
-                              <span className="w-3.5 h-3.5 rounded-full bg-[#C55221]"></span>
-                            ) : (
-                              <span className="w-3.5 h-3.5 rounded-full bg-neutral-400"></span>
-                            )}
-                          </div>
-                          <div>
-                            <p className="text-[10px] uppercase tracking-widest text-[#524C44] font-bold">Current Website Status</p>
-                            <p className="text-sm font-bold text-[#1A1715] mt-0.5">
-                              {settings.isPublished && !settings.maintenanceModeEnabled ? (
-                                <span className="text-emerald-700">Published & Live</span>
-                              ) : settings.maintenanceModeEnabled ? (
-                                <span className="text-[#C55221]">Under Maintenance Mode</span>
-                              ) : (
-                                <span className="text-[#1A1715]">Offline / Draft Mode</span>
-                              )}
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="space-y-6 pt-2">
-                          <div className="flex items-center justify-between">
-                            <div>
-                              <label className="text-[11px] uppercase tracking-widest text-slate-600 font-bold block">Publish Website Online</label>
-                              <p className="text-xs text-slate-400 mt-0.5">Turn off to completely take the website down.</p>
-                            </div>
-                            <SectionToggle
-                              enabled={settings.isPublished}
-                              onToggle={() => {
-                                const next = { ...settings, isPublished: !settings.isPublished };
-                                setSettings(next);
-                                saveSettingsFast(next);
-                              }}
-                            />
-                          </div>
-                          
-                          <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
-                            <div>
-                              <label className="text-[11px] uppercase tracking-widest text-slate-600 font-bold block">Maintenance Mode</label>
-                              <p className="text-xs text-slate-400 mt-0.5">Shows a custom message. Visitors will not be able to browse pages.</p>
-                            </div>
-                            <SectionToggle
-                              enabled={settings.maintenanceModeEnabled}
-                              onToggle={() => {
-                                const next = { ...settings, maintenanceModeEnabled: !settings.maintenanceModeEnabled };
-                                setSettings(next);
-                                saveSettingsFast(next);
-                              }}
-                            />
+                        <div className="lg:col-span-8 bg-[#FFFEFB] p-6 border border-[#D6D0C4] rounded-sm space-y-5">
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            {([
+                              {
+                                id: 'draft',
+                                label: 'Draft',
+                                desc: 'Offline to visitors',
+                                dot: 'bg-[#524C44]/60',
+                                activeCls: 'border-[#1A1715] bg-[#EFECE5]/60 text-[#1A1715]',
+                                update: { isPublished: false, maintenanceModeEnabled: false },
+                              },
+                              {
+                                id: 'live',
+                                label: 'Live',
+                                desc: 'Published & visible',
+                                dot: 'bg-emerald-600',
+                                activeCls: 'border-emerald-600 bg-emerald-50/70 text-emerald-900',
+                                update: { isPublished: true, maintenanceModeEnabled: false },
+                              },
+                              {
+                                id: 'maintenance',
+                                label: 'Maintenance',
+                                desc: 'Custom hold screen',
+                                dot: 'bg-amber-600',
+                                activeCls: 'border-amber-600 bg-amber-50/70 text-amber-900',
+                                update: { isPublished: true, maintenanceModeEnabled: true },
+                              },
+                            ] as const).map((opt) => {
+                              const selected = currentStatus === opt.id;
+                              return (
+                                <button
+                                  key={opt.id}
+                                  type="button"
+                                  onClick={() => {
+                                    const next = { ...settings, ...opt.update };
+                                    setSettings(next);
+                                    saveSettingsFast(next);
+                                  }}
+                                  className={`p-4 rounded-sm border text-left transition-all cursor-pointer ${
+                                    selected
+                                      ? opt.activeCls
+                                      : 'border-[#D6D0C4] bg-[#F8F6F1]/50 text-[#524C44] hover:border-[#1A1715]/40'
+                                  }`}
+                                >
+                                  <div className="flex items-center justify-between mb-1.5">
+                                    <span className="font-mono text-[11px] uppercase tracking-wider font-bold">
+                                      {opt.label}
+                                    </span>
+                                    <span className={`w-2.5 h-2.5 rounded-full ${selected ? opt.dot : 'bg-[#D6D0C4]'}`} />
+                                  </div>
+                                  <p className="text-[11px] opacity-80">{opt.desc}</p>
+                                </button>
+                              );
+                            })}
                           </div>
 
                           <AnimatePresence>
@@ -5332,10 +5622,12 @@ const setCustomPages = React.useCallback((updater: (prev: any[]) => any[]) => {
                                 exit={{ opacity: 0, height: 0 }}
                                 className="space-y-2 pt-2 overflow-hidden"
                               >
-                                <label className="text-[10px] uppercase tracking-widest text-slate-400 font-black block">Maintenance Message Banner</label>
-                                <textarea 
-                                  className="w-full rounded-sm border border-slate-200 p-4 min-h-[100px] bg-slate-50/10 text-slate-600 text-sm outline-none focus:bg-[#FFFEFB] focus:ring-2 focus:ring-slate-900/5 focus:border-slate-900 transition-all duration-200" 
-                                  value={settings.maintenanceMessage || 'This wedding website is currently under maintenance. Please check back again later.'} 
+                                <label className="font-mono text-[10px] uppercase tracking-widest text-[#524C44] font-bold block">
+                                  Maintenance Message Banner
+                                </label>
+                                <textarea
+                                  className="w-full rounded-sm border border-[#D6D0C4] p-3.5 min-h-[96px] bg-[#F8F6F1]/50 text-[#1A1715] text-sm outline-none focus:bg-[#FFFEFB] focus:ring-2 focus:ring-[#C55221]/15 focus:border-[#C55221] transition-all"
+                                  value={settings.maintenanceMessage || 'This wedding website is currently under maintenance. Please check back again later.'}
                                   onChange={(e) => setSettings((p: any) => ({ ...p, maintenanceMessage: e.target.value }))}
                                 />
                               </motion.div>
@@ -5343,129 +5635,148 @@ const setCustomPages = React.useCallback((updater: (prev: any[]) => any[]) => {
                           </AnimatePresence>
                         </div>
                       </section>
-                    </div>
 
-                    {/* Developer Section Integrated - Superadmin only */}
-                    {isSuperAdmin(user?.email, user?.uid) && (
-                      <div className="pt-8 border-t border-slate-200/60 space-y-6">
-                        <div className="flex items-center gap-3 pb-2">
-                          <div className="w-10 h-10 rounded-sm bg-slate-100 flex items-center justify-center text-slate-700">
-                            <SettingsIcon size={20} />
-                          </div>
-                          <div>
-                            <h4 className="font-serif text-lg font-bold text-slate-900">Developer Settings</h4>
-                            <p className="text-slate-400 text-xs mt-0.5">Configurations for cloud storage, presets, and asset management.</p>
-                          </div>
-                        </div>
-                        
-                        <div className="bg-[#FFFEFB] p-8 border border-slate-200/70 rounded-sm shadow-xs space-y-6">
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                            <div className="space-y-2">
-                              <label className="text-[10px] uppercase tracking-widest text-slate-400 font-black block">Cloudinary Cloud Name</label>
-                              <input 
-                                placeholder="Optional (e.g. dgonynapn)" 
-                                className="w-full rounded-sm border border-slate-200 bg-slate-50/20 px-4 py-3 text-sm focus:bg-[#FFFEFB] focus:outline-none focus:ring-2 focus:ring-slate-900/5 focus:border-slate-900 transition-all duration-200" 
-                                value={developerSettings.cloudinaryCloudName || ''} 
-                                onChange={(e) => {
-                                  updateDeveloperSettings({ cloudinaryCloudName: e.target.value });
-                                }} 
-                              />
-                            </div>
-                            <div className="space-y-2">
-                              <label className="text-[10px] uppercase tracking-widest text-slate-400 font-black block">Cloudinary Upload Preset</label>
-                              <input 
-                                placeholder="Optional (e.g. rl_presetupload)" 
-                                className="w-full rounded-sm border border-slate-200 bg-slate-50/20 px-4 py-3 text-sm focus:bg-[#FFFEFB] focus:outline-none focus:ring-2 focus:ring-slate-900/5 focus:border-slate-900 transition-all duration-200" 
-                                value={developerSettings.cloudinaryUploadPreset || ''} 
-                                onChange={(e) => {
-                                  updateDeveloperSettings({ cloudinaryUploadPreset: e.target.value });
-                                }} 
-                              />
-                            </div>
-                          </div>
-                          <p className="text-[11px] text-slate-400 italic">Create an "unsigned" upload preset in Cloudinary under Settings &rarr; Upload &rarr; Upload presets.</p>
-
-                          <div className="pt-6 border-t border-slate-100 space-y-4">
-                            <div className="flex items-center justify-between">
-                              <div>
-                                <label htmlFor="mediaLibraryEnabled" className="text-xs font-bold text-slate-700 uppercase tracking-widest cursor-pointer select-none">
-                                  Enable Developer Media Library
-                                </label>
-                                <p className="text-xs text-slate-400 mt-0.5">Inject dynamic media URLs into standard upload modals.</p>
+                      {/* 5. Developer Settings (Superadmin only — collapsible, collapsed by default) */}
+                      {isSuperAdmin(user?.email, user?.uid) && (
+                        <section id="ss-developer" className="py-8 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 scroll-mt-24">
+                          <div className="lg:col-span-4 space-y-2">
+                            <div className="flex items-center gap-2.5">
+                              <div className="w-8 h-8 rounded-sm bg-[#EFECE5] border border-[#D6D0C4] flex items-center justify-center text-[#1A1715] shrink-0">
+                                <Code2 size={16} />
                               </div>
-                              <input 
-                                type="checkbox" 
-                                id="mediaLibraryEnabled" 
-                                checked={developerSettings.mediaLibraryEnabled || false}
-                                onChange={(e) => {
-                                  updateDeveloperSettings({ mediaLibraryEnabled: e.target.checked });
-                                }}
-                                className="w-4 h-4 text-slate-900 bg-[#FFFEFB] border-slate-300 rounded focus:ring-slate-500 accent-slate-900 cursor-pointer"
-                              />
+                              <h3 className="font-serif text-lg font-bold text-[#1A1715]">Developer Settings</h3>
                             </div>
-
-                            <AnimatePresence>
-                              {developerSettings.mediaLibraryEnabled && (
-                                <motion.div
-                                  initial={{ opacity: 0, height: 0 }}
-                                  animate={{ opacity: 1, height: 'auto' }}
-                                  exit={{ opacity: 0, height: 0 }}
-                                  className="space-y-2 pt-2 overflow-hidden"
-                                >
-                                  <label className="text-[10px] uppercase tracking-widest text-slate-400 font-black block">
-                                    Developer Media Assets (one URL per line)
-                                  </label>
-                                  <textarea
-                                    value={Array.isArray(developerSettings.mediaLibrary) ? developerSettings.mediaLibrary.join('\n') : ''}
-                                    onChange={(e) => {
-                                      const urls = e.target.value.split('\n').map(s => s.trim()).filter(Boolean);
-                                      updateDeveloperSettings({ mediaLibrary: urls });
-                                    }}
-                                    className="w-full border border-slate-200 p-4 text-xs font-mono bg-slate-50/10 rounded-sm outline-none focus:bg-[#FFFEFB] focus:ring-2 focus:ring-slate-900/5 focus:border-slate-900 h-32"
-                                    placeholder="https://example.com/image1.jpg&#10;https://example.com/image2.png"
-                                  />
-                                </motion.div>
-                              )}
-                            </AnimatePresence>
+                            <p className="text-[#524C44] text-xs leading-relaxed">
+                              Optional Cloudinary upload presets and shared developer media library URLs.
+                            </p>
                           </div>
-                        </div>
-                      </div>
-                    )}
 
-                    {/* Danger Zone */}
-                    <div className="pt-10 border-t border-[#D6D0C4] space-y-6">
-                      <div className="flex items-center gap-3 pb-2">
-                        <div className="w-10 h-10 rounded-sm bg-[#C55221]/10 flex items-center justify-center text-[#C55221]">
-                          <ShieldAlert size={20} />
-                        </div>
-                        <div>
-                          <h4 className="font-serif text-lg font-bold text-[#C55221]">Danger Zone</h4>
-                          <p className="text-[#524C44] text-xs mt-0.5">Actions that cannot be undone.</p>
-                        </div>
-                      </div>
+                          <div className="lg:col-span-8 bg-[#FFFEFB] border border-[#D6D0C4] rounded-sm overflow-hidden">
+                            <button
+                              type="button"
+                              onClick={() => setIsDevSettingsExpanded((prev) => !prev)}
+                              aria-expanded={isDevSettingsExpanded}
+                              className="w-full px-6 py-4 bg-[#F8F6F1] hover:bg-[#EFECE5]/80 transition-colors flex items-center justify-between cursor-pointer"
+                            >
+                              <span className="font-mono text-[10px] uppercase tracking-widest font-bold text-[#1A1715]">
+                                {isDevSettingsExpanded ? 'Hide Advanced Configuration' : 'Configure Cloud Storage & Media Library'}
+                              </span>
+                              <ChevronDown size={16} className={`text-[#524C44] transition-transform duration-200 ${isDevSettingsExpanded ? 'rotate-180' : ''}`} />
+                            </button>
 
-                      <div className="bg-[#C55221]/5 p-8 border border-[#C55221]/20 rounded-sm flex flex-col md:flex-row md:items-center justify-between gap-6">
-                        <div className="max-w-md">
-                          <h5 className="text-sm font-bold text-[#1A1715] uppercase tracking-wider">Permanently Delete Wedding Website</h5>
-                          <p className="text-xs text-[#1A1715] mt-1.5 leading-relaxed">
-                            This action is permanent and completely irreversible. It will delete this website configuration, custom assets, RSVP entries, table plans, and registry claims from our system.
+                            {isDevSettingsExpanded && (
+                              <div className="p-6 border-t border-[#D6D0C4] space-y-5">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                                  <div className="space-y-2">
+                                    <label className="font-mono text-[10px] uppercase tracking-widest text-[#524C44] font-bold block">
+                                      Cloudinary Cloud Name
+                                    </label>
+                                    <input
+                                      placeholder="Optional (e.g. dgonynapn)"
+                                      className="w-full rounded-sm border border-[#D6D0C4] bg-[#F8F6F1]/50 px-3.5 py-2.5 text-sm text-[#1A1715] focus:bg-[#FFFEFB] focus:outline-none focus:ring-2 focus:ring-[#C55221]/15 focus:border-[#C55221] transition-all"
+                                      value={developerSettings.cloudinaryCloudName || ''}
+                                      onChange={(e) => updateDeveloperSettings({ cloudinaryCloudName: e.target.value })}
+                                    />
+                                  </div>
+                                  <div className="space-y-2">
+                                    <label className="font-mono text-[10px] uppercase tracking-widest text-[#524C44] font-bold block">
+                                      Cloudinary Upload Preset
+                                    </label>
+                                    <input
+                                      placeholder="Optional (e.g. rl_presetupload)"
+                                      className="w-full rounded-sm border border-[#D6D0C4] bg-[#F8F6F1]/50 px-3.5 py-2.5 text-sm text-[#1A1715] focus:bg-[#FFFEFB] focus:outline-none focus:ring-2 focus:ring-[#C55221]/15 focus:border-[#C55221] transition-all"
+                                      value={developerSettings.cloudinaryUploadPreset || ''}
+                                      onChange={(e) => updateDeveloperSettings({ cloudinaryUploadPreset: e.target.value })}
+                                    />
+                                  </div>
+                                </div>
+                                <p className="text-[11px] text-[#524C44]/80 italic">
+                                  Create an unsigned upload preset in Cloudinary under Settings &rarr; Upload &rarr; Upload presets.
+                                </p>
+
+                                <div className="pt-4 border-t border-[#EFECE5] space-y-4">
+                                  <div className="flex items-center justify-between gap-4">
+                                    <div>
+                                      <label className="text-xs font-bold text-[#1A1715] block">
+                                        Enable Developer Media Library
+                                      </label>
+                                      <p className="text-xs text-[#524C44] mt-0.5">Inject dynamic media URLs into upload modals.</p>
+                                    </div>
+                                    <SectionToggle
+                                      enabled={!!developerSettings.mediaLibraryEnabled}
+                                      onToggle={() => updateDeveloperSettings({ mediaLibraryEnabled: !developerSettings.mediaLibraryEnabled })}
+                                    />
+                                  </div>
+
+                                  <AnimatePresence>
+                                    {developerSettings.mediaLibraryEnabled && (
+                                      <motion.div
+                                        initial={{ opacity: 0, height: 0 }}
+                                        animate={{ opacity: 1, height: 'auto' }}
+                                        exit={{ opacity: 0, height: 0 }}
+                                        className="space-y-2 pt-1 overflow-hidden"
+                                      >
+                                        <label className="font-mono text-[10px] uppercase tracking-widest text-[#524C44] font-bold block">
+                                          Developer Media Assets (one URL per line)
+                                        </label>
+                                        <textarea
+                                          value={Array.isArray(developerSettings.mediaLibrary) ? developerSettings.mediaLibrary.join('\n') : ''}
+                                          onChange={(e) => {
+                                            const urls = e.target.value.split('\n').map(s => s.trim()).filter(Boolean);
+                                            updateDeveloperSettings({ mediaLibrary: urls });
+                                          }}
+                                          className="w-full border border-[#D6D0C4] p-3.5 text-xs font-mono bg-[#F8F6F1]/50 text-[#1A1715] rounded-sm outline-none focus:bg-[#FFFEFB] focus:ring-2 focus:ring-[#C55221]/15 focus:border-[#C55221] h-32"
+                                          placeholder="https://example.com/image1.jpg&#10;https://example.com/image2.png"
+                                        />
+                                      </motion.div>
+                                    )}
+                                  </AnimatePresence>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        </section>
+                      )}
+
+                      {/* 6. Danger Zone — Distinct destructive red */}
+                      <section id="ss-danger" className="pt-8 pb-2 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 scroll-mt-24">
+                        <div className="lg:col-span-4 space-y-2">
+                          <div className="flex items-center gap-2.5">
+                            <div className="w-8 h-8 rounded-sm bg-red-50 border border-red-200 flex items-center justify-center text-red-600 shrink-0">
+                              <ShieldAlert size={16} />
+                            </div>
+                            <h3 className="font-serif text-lg font-bold text-red-700">Danger Zone</h3>
+                          </div>
+                          <p className="text-[#524C44] text-xs leading-relaxed">
+                            Permanent, irreversible actions affecting your entire wedding website.
                           </p>
                         </div>
-                        <Button
-                          variant="ghost"
-                          onClick={() => {
-                            if (window.confirm("ARE YOU ABSOLUTELY SURE? This will permanently delete the website, all settings, your media library, and all guest RSVPs. You cannot undo this action.")) {
-                              handleFullSiteDeletion();
-                            }
-                          }}
-                          className="bg-[#C55221] hover:bg-[#9F3E16] text-white hover:text-white rounded-sm py-6 px-8 text-[10px] uppercase tracking-widest font-black transition-all shadow-sm shrink-0 cursor-pointer"
-                        >
-                           Permanently Delete Website
-                        </Button>
-                      </div>
+
+                        <div className="lg:col-span-8 bg-red-50/40 p-6 border border-red-200 rounded-sm flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+                          <div className="max-w-md">
+                            <h4 className="font-mono text-[11px] font-bold text-red-800 uppercase tracking-wider">
+                              Permanently Delete Wedding Website
+                            </h4>
+                            <p className="text-xs text-[#524C44] mt-1.5 leading-relaxed">
+                              Deletes this website configuration, custom assets, guest RSVPs, seating plans, and registry claims. This cannot be undone.
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDeleteSiteConfirmText('');
+                              setShowDeleteSiteModal(true);
+                            }}
+                            className="bg-red-600 hover:bg-red-700 text-white rounded-sm py-3 px-5 font-mono text-[10px] uppercase tracking-widest font-bold transition-colors shrink-0 cursor-pointer whitespace-nowrap"
+                          >
+                            Delete Website
+                          </button>
+                        </div>
+                      </section>
                     </div>
                   </div>
-                )}
+                  );
+                })()}
 
                 {/* ── HOME ── */}
                 {activeSettingsTab === 'Home' && (
@@ -6125,16 +6436,40 @@ const setCustomPages = React.useCallback((updater: (prev: any[]) => any[]) => {
                   const page = getPageForTab(activeSettingsTab);
                   if (!page) return null;
                   const pageIdx = (settings.customPages || []).findIndex((p: any) => p.id === page.id);
+                  const pageUrl = getPublicSiteUrl(`/w/${settings.slug || 'my-wedding'}${page.isHome ? '' : `/${page.slug || ''}`}`);
+                  const sectionsList = page.customSections || [];
+                  const addSectionToPage = () => {
+                    if (isSectionLimitReached) {
+                      setIsUpgradeModalOpen(true);
+                      return;
+                    }
+                    const newSec = {
+                      id: `sec-${Date.now()}`,
+                      title: 'New Section',
+                      content: '',
+                      enabled: true,
+                      isCollapsed: true,
+                      blocks: [],
+                    };
+                    setCustomPages((prev) => {
+                      const pages = [...prev];
+                      pages[pageIdx] = { ...page, customSections: [...(page.customSections || []), newSec] };
+                      return pages;
+                    });
+                  };
+
                   return (
                     <div className="space-y-6">
-                      {/* Page meta */}
-                      <div className="flex items-start justify-between pb-4 border-b border-slate-100">
-                        <div className="flex-1 grid grid-cols-2 gap-4 mr-4">
-                          <div className="space-y-1">
-                            <label className="text-[9px] uppercase tracking-widest text-slate-400 font-bold block">Page Title (Menu Label)</label>
+                      {/* Page Header Card */}
+                      <div className="bg-[#F8F6F1] border border-[#D6D0C4] rounded-sm p-5 md:p-6 space-y-5">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                          <div className="space-y-1.5">
+                            <label className="font-mono text-[10px] uppercase tracking-widest text-[#524C44] font-bold block">
+                              Page Title (Menu Label)
+                            </label>
                             <input
                               ref={pageTitleRef}
-                              className="w-full border-b border-[#D6D0C4] focus:border-[#C55221] outline-none pb-1 bg-transparent text-sm font-medium"
+                              className="w-full rounded-sm border border-[#D6D0C4] bg-[#FFFEFB] px-3.5 py-2.5 text-sm font-serif font-bold text-[#1A1715] focus:outline-none focus:border-[#C55221] focus:ring-2 focus:ring-[#C55221]/15 transition-all"
                               value={page.title || ''}
                               onChange={(e) => {
                                 setSettings(prev => {
@@ -6143,158 +6478,220 @@ const setCustomPages = React.useCallback((updater: (prev: any[]) => any[]) => {
                                   return { ...prev, customPages: pages };
                                 });
                               }}
+                              placeholder="Page title"
                             />
                           </div>
-                          <div className="space-y-1">
-                            <label className="text-[9px] uppercase tracking-widest text-[#524C44] font-bold block">URL Slug</label>
-                            <input
-                              className="w-full border-b border-[#D6D0C4] focus:border-[#C55221] outline-none pb-1 bg-transparent text-sm"
-                              value={page.slug || ''}
-                              onChange={(e) => {
-                                setSettings(prev => {
-                                  const pages = [...(prev.customPages || [])];
-                                  pages[pageIdx] = { ...page, slug: e.target.value.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '') };
-                                  return { ...prev, customPages: pages };
-                                });
-                              }}
-                            />
+
+                          <div className="space-y-1.5">
+                            <div className="flex items-center justify-between">
+                              <label className="font-mono text-[10px] uppercase tracking-widest text-[#524C44] font-bold block">
+                                URL Slug
+                              </label>
+                              <a
+                                href={pageUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider font-semibold text-[#524C44] hover:text-[#C55221] transition-colors"
+                              >
+                                <ExternalLink size={11} />
+                                Open Page
+                              </a>
+                            </div>
+                            <div className="flex items-stretch border border-[#D6D0C4] rounded-sm bg-[#FFFEFB] focus-within:border-[#C55221] focus-within:ring-2 focus-within:ring-[#C55221]/15 transition-all overflow-hidden">
+                              <span className="flex items-center px-3 bg-[#EFECE5] border-r border-[#D6D0C4] font-mono text-xs text-[#524C44] shrink-0">
+                                /
+                              </span>
+                              <input
+                                className="flex-1 min-w-0 bg-transparent px-3 py-2.5 text-sm font-mono text-[#1A1715] outline-none"
+                                value={page.slug || ''}
+                                onChange={(e) => {
+                                  setSettings(prev => {
+                                    const pages = [...(prev.customPages || [])];
+                                    pages[pageIdx] = { ...page, slug: e.target.value.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '') };
+                                    return { ...prev, customPages: pages };
+                                  });
+                                }}
+                                placeholder="page-slug"
+                              />
+                            </div>
                           </div>
                         </div>
-                        <div className="flex items-center gap-4 shrink-0 pt-4">
-                          <div className="flex flex-col items-center gap-1">
-                            <span className="text-[8px] uppercase tracking-widest text-[#524C44] font-bold">Home</span>
-                            <button
-                              onClick={() => {
-                                setSettings(prev => {
-                                  const pages = (prev.customPages || []).map((p: any, i: number) => ({ ...p, isHome: i === pageIdx }));
-                                  return { ...prev, customPages: pages };
-                                });
-                              }}
-                              className={`w-8 h-4 rounded-full p-0.5 transition-colors cursor-pointer ${page.isHome ? 'bg-[#C55221]' : 'bg-neutral-300'}`}
-                            >
-                              <div className={`w-3 h-3 rounded-full bg-[#FFFEFB] transition-transform ${page.isHome ? 'translate-x-4' : 'translate-x-0'}`} />
-                            </button>
+
+                        <div className="pt-4 border-t border-[#D6D0C4]/70 flex flex-wrap items-center justify-between gap-4">
+                          <div className="flex flex-wrap items-center gap-5">
+                            <label className="flex items-center gap-2.5 cursor-pointer select-none">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSettings(prev => {
+                                    const pages = (prev.customPages || []).map((p: any, i: number) => ({ ...p, isHome: i === pageIdx }));
+                                    return { ...prev, customPages: pages };
+                                  });
+                                }}
+                                className={`w-9 h-5 rounded-full p-0.5 transition-colors cursor-pointer ${page.isHome ? 'bg-[#C55221]' : 'bg-neutral-300'}`}
+                              >
+                                <div className={`w-4 h-4 rounded-full bg-[#FFFEFB] shadow-xs transition-transform ${page.isHome ? 'translate-x-4' : 'translate-x-0'}`} />
+                              </button>
+                              <span className="font-mono text-[10px] uppercase tracking-wider font-bold text-[#1A1715]">
+                                Set as Home
+                              </span>
+                            </label>
+
+                            <label className="flex items-center gap-2.5 cursor-pointer select-none">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSettings(prev => {
+                                    const pages = [...(prev.customPages || [])];
+                                    pages[pageIdx] = { ...page, showInNav: !(page.showInNav ?? true) };
+                                    return { ...prev, customPages: pages };
+                                  });
+                                }}
+                                className={`w-9 h-5 rounded-full p-0.5 transition-colors cursor-pointer ${(page.showInNav ?? true) ? 'bg-emerald-600' : 'bg-neutral-300'}`}
+                              >
+                                <div className={`w-4 h-4 rounded-full bg-[#FFFEFB] shadow-xs transition-transform ${(page.showInNav ?? true) ? 'translate-x-4' : 'translate-x-0'}`} />
+                              </button>
+                              <span className="font-mono text-[10px] uppercase tracking-wider font-bold text-[#1A1715]">
+                                Show in Menu
+                              </span>
+                            </label>
+
+                            <label className="flex items-center gap-2.5 cursor-pointer select-none">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSettings(prev => {
+                                    const pages = [...(prev.customPages || [])];
+                                    pages[pageIdx] = { ...page, enabled: !(page.enabled ?? true) };
+                                    return { ...prev, customPages: pages };
+                                  });
+                                }}
+                                className={`w-9 h-5 rounded-full p-0.5 transition-colors cursor-pointer ${(page.enabled ?? true) ? 'bg-emerald-600' : 'bg-neutral-300'}`}
+                              >
+                                <div className={`w-4 h-4 rounded-full bg-[#FFFEFB] shadow-xs transition-transform ${(page.enabled ?? true) ? 'translate-x-4' : 'translate-x-0'}`} />
+                              </button>
+                              <span className="font-mono text-[10px] uppercase tracking-wider font-bold text-[#1A1715]">
+                                Published
+                              </span>
+                            </label>
                           </div>
-                          <div className="flex flex-col items-center gap-1">
-                            <span className="text-[8px] uppercase tracking-widest text-[#524C44] font-bold">Nav</span>
-                            <button
-                              onClick={() => {
-                                setSettings(prev => {
-                                  const pages = [...(prev.customPages || [])];
-                                  pages[pageIdx] = { ...page, showInNav: !(page.showInNav ?? true) };
-                                  return { ...prev, customPages: pages };
-                                });
-                              }}
-                              className={`w-8 h-4 rounded-full p-0.5 transition-colors cursor-pointer ${(page.showInNav ?? true) ? 'bg-emerald-600' : 'bg-neutral-300'}`}
-                            >
-                              <div className={`w-3 h-3 rounded-full bg-[#FFFEFB] transition-transform ${(page.showInNav ?? true) ? 'translate-x-4' : 'translate-x-0'}`} />
-                            </button>
-                          </div>
-                          <div className="flex flex-col items-center gap-1">
-                            <span className="text-[8px] uppercase tracking-widest text-[#524C44] font-bold">Live</span>
-                            <button
-                              onClick={() => {
-                                setSettings(prev => {
-                                  const pages = [...(prev.customPages || [])];
-                                  pages[pageIdx] = { ...page, enabled: !(page.enabled ?? true) };
-                                  return { ...prev, customPages: pages };
-                                });
-                              }}
-                              className={`w-8 h-4 rounded-full p-0.5 transition-colors cursor-pointer ${(page.enabled ?? true) ? 'bg-emerald-600' : 'bg-neutral-300'}`}
-                            >
-                              <div className={`w-3 h-3 rounded-full bg-[#FFFEFB] transition-transform ${(page.enabled ?? true) ? 'translate-x-4' : 'translate-x-0'}`} />
-                            </button>
-                          </div>
-                          
+
                           <button
+                            type="button"
                             onClick={() => setPageToDelete(page)}
-                            className="text-[#524C44]/75 hover:text-[#C55221] transition-colors p-1 flex flex-col items-center gap-1 cursor-pointer"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm border border-red-200 bg-red-50/70 hover:bg-red-100 text-red-700 font-mono text-[10px] uppercase tracking-wider font-bold transition-colors cursor-pointer"
                           >
-                            <span className="text-[8px] uppercase tracking-widest text-[#524C44] font-bold">Delete</span>
-                            <Trash2 className="w-4 h-4" />
+                            <Trash2 size={12} />
+                            Delete Page
                           </button>
                         </div>
                       </div>
 
                       {/* Sections */}
                       <div className="space-y-3">
-                        <div className="flex items-center justify-between mb-2">
-                          <h4 className="text-[10px] uppercase tracking-widest font-bold text-[#524C44]">Sections (Drag to Reorder)</h4>
+                        <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
+                          <h4 className="font-mono text-[10px] uppercase tracking-widest font-bold text-[#524C44]">
+                            Sections ({sectionsList.length}) · Drag to Reorder
+                          </h4>
+                          {sectionsList.length > 0 && (
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setSectionExpandSignal((prev) => ({ version: prev.version + 1, expanded: true }))}
+                                className="font-mono text-[10px] uppercase tracking-wider font-semibold text-[#524C44] hover:text-[#C55221] transition-colors cursor-pointer"
+                              >
+                                Expand All
+                              </button>
+                              <span className="text-[#D6D0C4]">·</span>
+                              <button
+                                type="button"
+                                onClick={() => setSectionExpandSignal((prev) => ({ version: prev.version + 1, expanded: false }))}
+                                className="font-mono text-[10px] uppercase tracking-wider font-semibold text-[#524C44] hover:text-[#C55221] transition-colors cursor-pointer"
+                              >
+                                Collapse All
+                              </button>
+                            </div>
+                          )}
                         </div>
-                        <DragDropContext onDragEnd={(result: DropResult) => {
-                          if (!result.destination) return;
-                          const secs = [...(page.customSections || [])];
-                          const [removed] = secs.splice(result.source.index, 1);
-                          secs.splice(result.destination.index, 0, removed);
-                          setCustomPages((prev) => {
-                            const pages = [...prev];
-                            pages[pageIdx] = { ...page, customSections: secs };
-                            return pages;
-                          });
-                        }}>
-                          <Droppable droppableId="custom-page-sections">
-                            {(provided) => (
-                              <div {...provided.droppableProps} ref={provided.innerRef} className="space-y-3">
-                                {(page.customSections || []).map((sec: any, secIdx: number) => {
-                                  const DraggableAny = Draggable as any;
-                                  return (
-                                    <DraggableAny key={sec.id} draggableId={sec.id} index={secIdx}>
-                                      {(provided: any) => (
-                                        <CustomPageSectionRow
-                                          sec={sec}
-                                          secIdx={secIdx}
-                                          page={page}
-                                          pageIdx={pageIdx}
-                                          setCustomPages={setCustomPages}
-                                          pendingDeleteSection={pendingDeleteSection}
-                                          setPendingDeleteSection={setPendingDeleteSection}
-                                          combinedMediaLibrary={combinedMediaLibrary}
-                                          addToMediaLibrary={addToMediaLibrary}
-                                          deleteFromMediaLibrary={deleteFromMediaLibrary}
-                                          isFreeAccount={isFreeAccount}
-                                          isBlockLimitReached={isBlockLimitReached}
-                                          setIsUpgradeModalOpen={setIsUpgradeModalOpen}
-                                          provided={provided}
-                                           weddingId={weddingId}
-                                          rsvpDeadlineDefault={settings.rsvpDeadline}
-                                        />
-                                      )}
-                                    </DraggableAny>
-                                  );
-                                })}
-                                {provided.placeholder}
-                              </div>
-                            )}
-                          </Droppable>
-                        </DragDropContext>
+
+                        {sectionsList.length === 0 ? (
+                          <div className="border border-dashed border-[#D6D0C4] bg-[#F8F6F1]/60 rounded-sm py-12 px-6 text-center space-y-3">
+                            <p className="font-serif text-lg font-bold text-[#1A1715]">No sections on this page yet</p>
+                            <p className="text-xs text-[#524C44] max-w-sm mx-auto">
+                              Add your first section to start building content, photos, RSVP blocks, or schedules for this page.
+                            </p>
+                            <button
+                              type="button"
+                              onClick={addSectionToPage}
+                              className="inline-flex items-center gap-1.5 mt-2 bg-[#C55221] hover:bg-[#9F3E16] text-white font-mono text-[10px] uppercase tracking-widest font-bold px-5 py-2.5 rounded-sm transition-colors cursor-pointer"
+                            >
+                              <Plus size={13} />
+                              {isSectionLimitReached ? 'Add First Section 🔒' : 'Add First Section'}
+                            </button>
+                          </div>
+                        ) : (
+                          <>
+                            <DragDropContext onDragEnd={(result: DropResult) => {
+                              if (!result.destination) return;
+                              const secs = [...sectionsList];
+                              const [removed] = secs.splice(result.source.index, 1);
+                              secs.splice(result.destination.index, 0, removed);
+                              setCustomPages((prev) => {
+                                const pages = [...prev];
+                                pages[pageIdx] = { ...page, customSections: secs };
+                                return pages;
+                              });
+                            }}>
+                              <Droppable droppableId="custom-page-sections">
+                                {(provided) => (
+                                  <div {...provided.droppableProps} ref={provided.innerRef} className="space-y-3">
+                                    {sectionsList.map((sec: any, secIdx: number) => {
+                                      const DraggableAny = Draggable as any;
+                                      return (
+                                        <DraggableAny key={sec.id} draggableId={sec.id} index={secIdx}>
+                                          {(provided: any) => (
+                                            <CustomPageSectionRow
+                                              sec={sec}
+                                              secIdx={secIdx}
+                                              page={page}
+                                              pageIdx={pageIdx}
+                                              setCustomPages={setCustomPages}
+                                              pendingDeleteSection={pendingDeleteSection}
+                                              setPendingDeleteSection={setPendingDeleteSection}
+                                              combinedMediaLibrary={combinedMediaLibrary}
+                                              addToMediaLibrary={addToMediaLibrary}
+                                              deleteFromMediaLibrary={deleteFromMediaLibrary}
+                                              isFreeAccount={isFreeAccount}
+                                              isBlockLimitReached={isBlockLimitReached}
+                                              setIsUpgradeModalOpen={setIsUpgradeModalOpen}
+                                              provided={provided}
+                                              weddingId={weddingId}
+                                              rsvpDeadlineDefault={settings.rsvpDeadline}
+                                              expandSignal={sectionExpandSignal}
+                                            />
+                                          )}
+                                        </DraggableAny>
+                                      );
+                                    })}
+                                    {provided.placeholder}
+                                  </div>
+                                )}
+                              </Droppable>
+                            </DragDropContext>
+
+                            <button
+                              type="button"
+                              onClick={addSectionToPage}
+                              className="w-full border border-dashed border-[#D6D0C4] hover:border-[#C55221] bg-[#F8F6F1]/50 hover:bg-[#C55221]/5 rounded-sm py-3 font-mono text-[10px] uppercase tracking-widest font-bold text-[#1A1715] hover:text-[#C55221] transition-colors cursor-pointer"
+                            >
+                              {isSectionLimitReached ? '+ Add Section 🔒' : '+ Add Section'}
+                            </button>
+                          </>
+                        )}
                       </div>
-                        <button
-                          onClick={() => {
-                            if (isSectionLimitReached) {
-                              setIsUpgradeModalOpen(true);
-                              return;
-                            }
-                            const newSec = {
-                              id: `sec-${Date.now()}`,
-                              title: 'New Section',
-                              content: '',
-                              enabled: true,
-                              isCollapsed: false,
-                              blocks: [],
-                            };
-                            setCustomPages((prev) => {
-                              const pages = [...prev];
-                              pages[pageIdx] = { ...page, customSections: [...(page.customSections || []), newSec] };
-                              return pages;
-                            });
-                          }}
-                          className="w-full border border-dashed border-neutral-300 hover:border-[#C55221] rounded-sm py-3 text-[10px] uppercase tracking-widest font-bold text-[#1A1715] hover:text-[#C55221] transition-colors cursor-pointer"
-                        >
-                          {isSectionLimitReached ? '+ Add Section 🔒' : '+ Add Section'}
-                        </button>
-                      </div>
-                    );
-                  })()}
+                    </div>
+                  );
+                })()}
 
 
               </div>
@@ -6356,6 +6753,71 @@ const setCustomPages = React.useCallback((updater: (prev: any[]) => any[]) => {
                   className="flex-1 px-4 py-3 bg-red-600 text-white rounded-sm uppercase tracking-widest text-[9px] font-black hover:bg-red-700 transition-colors"
                 >
                   Confirm
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+
+        {/* Delete Full Wedding Website Confirmation Modal */}
+        {showDeleteSiteModal && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-6 bg-[#1A1715]/60 backdrop-blur-sm">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 10 }}
+              transition={{ type: "spring", damping: 25, stiffness: 300 }}
+              className="bg-[#FFFEFB] border border-[#D6D0C4] max-w-md w-full p-7 rounded-sm shadow-2xl text-left space-y-5"
+            >
+              <div className="flex items-center gap-3.5">
+                <div className="w-11 h-11 rounded-sm bg-red-50 border border-red-200 flex items-center justify-center text-red-600 shrink-0">
+                  <ShieldAlert size={22} />
+                </div>
+                <div>
+                  <h3 className="font-display-impeccable font-bold text-xl text-[#1A1715] leading-tight">
+                    Delete Wedding Website
+                  </h3>
+                  <p className="font-mono text-[10px] uppercase tracking-widest text-red-600 font-bold">
+                    Permanent Action
+                  </p>
+                </div>
+              </div>
+
+              <p className="text-sm text-[#524C44] leading-relaxed">
+                This will permanently delete your wedding website, all custom pages, media assets, guest RSVPs, seating plans, and registry claims. This cannot be undone.
+              </p>
+
+              <div className="space-y-2">
+                <label className="font-mono text-[10px] uppercase tracking-wider text-[#524C44] font-bold block">
+                  Type <span className="text-red-700">DELETE</span> to confirm
+                </label>
+                <input
+                  type="text"
+                  value={deleteSiteConfirmText}
+                  onChange={(e) => setDeleteSiteConfirmText(e.target.value)}
+                  placeholder="DELETE"
+                  className="w-full rounded-sm border border-[#D6D0C4] bg-[#F8F6F1]/50 px-3.5 py-2.5 text-sm font-mono text-[#1A1715] focus:bg-[#FFFEFB] focus:outline-none focus:border-red-500 transition-colors"
+                />
+              </div>
+
+              <div className="flex gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowDeleteSiteModal(false)}
+                  className="flex-1 px-4 py-2.5 border border-[#D6D0C4] text-[#1A1715] rounded-sm font-mono uppercase tracking-widest text-[10px] font-bold hover:bg-[#EFECE5] transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={deleteSiteConfirmText.trim().toUpperCase() !== 'DELETE'}
+                  onClick={() => {
+                    setShowDeleteSiteModal(false);
+                    handleFullSiteDeletion();
+                  }}
+                  className="flex-1 px-4 py-2.5 bg-red-600 hover:bg-red-700 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-sm font-mono uppercase tracking-widest text-[10px] font-bold transition-colors cursor-pointer"
+                >
+                  Delete Permanently
                 </button>
               </div>
             </motion.div>

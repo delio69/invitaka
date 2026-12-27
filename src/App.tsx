@@ -46,6 +46,11 @@ export const FONT_PACKS = [
   { name: 'Elegant Serif',  heading: 'Crimson Pro',        body: 'Crimson Pro' },
   { name: 'Technical',      heading: 'JetBrains Mono',     body: 'JetBrains Mono' },
   { name: 'Forum',          heading: 'Forum',             body: 'Forum' },
+  { name: 'Editorial Modern', heading: 'Playfair Display', body: 'Plus Jakarta Sans' },
+  { name: 'Fine Art',       heading: 'Cormorant Garamond', body: 'DM Sans' },
+  { name: 'Heritage',       heading: 'Forum',             body: 'Source Sans 3' },
+  { name: 'Soft Romance',   heading: 'Fraunces',          body: 'Plus Jakarta Sans' },
+  { name: 'Timeless Press', heading: 'Cinzel',            body: 'Lora' },
 ];
 
 export const PALETTES = [
@@ -57,6 +62,10 @@ export const PALETTES = [
   { name: 'Rose Red', colors: ['#FFFFFF', '#F8DFDB', '#FC221C', '#40140F', '#000000'] },
   { name: 'Blue Sky', colors: ['#FFFFFF', '#EAEAEE', '#8EB6DC', '#1470AF', '#000000'] },
   { name: 'Olive Grove', colors: ['#FEFFE9', '#FFFDC1', '#DFE777', '#B8BC7F', '#2E3105'] },
+  { name: 'Terracotta Clay', colors: ['#FAF7F2', '#EFE6DC', '#C55221', '#4A3F38', '#1A1715'] },
+  { name: 'Sage & Linen', colors: ['#FBFBF8', '#ECEFE9', '#6B826A', '#3E4A3D', '#1F261E'] },
+  { name: 'Midnight Gold', colors: ['#FAF8F4', '#EAE5DA', '#B8913E', '#1E2430', '#12151C'] },
+  { name: 'Dusty Mauve', colors: ['#FDF9F9', '#F0E4E6', '#9B6A74', '#4F3B40', '#231A1D'] },
 ];
 
 export const SECTION_THEMES = [
@@ -190,6 +199,13 @@ function GlobalStyles({ settings }: { settings: any }) {
   const palette     = (siteStyles.palette as string[] | undefined) ?? PALETTES[0].colors;
   const headingFont = (siteStyles.fontPack?.heading as string | undefined) ?? 'Inter';
   const bodyFont    = (siteStyles.fontPack?.body    as string | undefined) ?? 'Inter';
+  const headingWeightMap: Record<string, number> = { light: 300, normal: 400, semibold: 600 };
+  const headingWeight = siteStyles.headingWeight ? (headingWeightMap[siteStyles.headingWeight] ?? 400) : null;
+  const headingCase = siteStyles.headingCase === 'uppercase' ? 'uppercase' : null;
+  const typeScaleMap: Record<string, string> = { compact: '0.94', balanced: '1', editorial: '1.08' };
+  const typeScale = siteStyles.typeScale ? (typeScaleMap[siteStyles.typeScale] ?? '1') : '1';
+  const radiusMap: Record<string, string> = { sharp: '0px', soft: '6px', rounded: '14px' };
+  const siteRadius = siteStyles.cornerStyle ? (radiusMap[siteStyles.cornerStyle] ?? '0px') : null;
 
   // Load chosen fonts from Google
   useGoogleFonts(headingFont, bodyFont);
@@ -262,10 +278,19 @@ function GlobalStyles({ settings }: { settings: any }) {
           --nav-accent: ${p(0)};
           --nav-active: ${(() => {
             const paletteName = PALETTES.find(p => JSON.stringify(p.colors) === JSON.stringify(palette))?.name;
+            if (settings.navActiveColorIndex !== undefined && palette[settings.navActiveColorIndex]) {
+              return palette[settings.navActiveColorIndex];
+            }
             if (paletteName === 'Classic Navy') return p(2); // 3rd color
             if (paletteName === 'Rustic Red') return p(2); // 3rd color
             return (settings.navActiveColor && settings.navActiveColor !== '#000000') ? settings.navActiveColor : p(0);
           })()};
+
+          /* Optional style fine-tuning */
+          --heading-weight: ${headingWeight ?? 400};
+          --heading-transform: ${headingCase ?? 'none'};
+          --site-type-scale: ${typeScale};
+          --site-radius: ${siteRadius ?? '0px'};
 
           /* Section defaults */
           --bg-color:      ${p(0)};
@@ -290,13 +315,13 @@ function GlobalStyles({ settings }: { settings: any }) {
         h1.font-bold,
         h2.font-bold,
         .font-bold {
-          font-weight: 300 !important;
+          font-weight: ${headingWeight ?? 300} !important;
         }
 
 
         h3.font-bold,
         .font-bold {
-          font-weight: 400 !important;
+          font-weight: ${headingWeight ?? 400} !important;
         }
 
         h1, h2, h3, h4, h5, h6,
@@ -304,7 +329,23 @@ function GlobalStyles({ settings }: { settings: any }) {
           font-family: var(--heading-font) !important;
           color:       var(--title-color);
           transition:  color 0.5s ease;
+          ${headingCase ? `text-transform: ${headingCase}; letter-spacing: 0.06em;` : ''}
         }
+
+        ${typeScale !== '1' ? `
+        [data-section-theme] {
+          font-size: calc(1rem * ${typeScale});
+        }
+        ` : ''}
+
+        ${siteRadius ? `
+        [data-section-theme] button,
+        [data-section-theme] a.btn,
+        [data-section-theme] input,
+        [data-section-theme] textarea {
+          border-radius: ${siteRadius};
+        }
+        ` : ''}
 
         body,
         div, p, span, b, i, li, a,

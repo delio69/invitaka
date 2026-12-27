@@ -302,27 +302,14 @@ export function MarketingHome() {
             <a href="#pricing" className="hover:text-[#C55221] transition-colors whitespace-nowrap shrink-0">Pricing</a>
             <a href="#faq" className="hover:text-[#C55221] transition-colors whitespace-nowrap shrink-0">FAQs</a>
             <a href="#contact" className="hover:text-[#C55221] transition-colors whitespace-nowrap shrink-0">Contact</a>
-            {isSuperAdmin(user?.email, user?.uid) && (
-              <Link to="/superadmin" className="text-[#C55221] font-semibold hover:text-[#9F3E16] transition-colors whitespace-nowrap shrink-0">
-                Control Panel
-              </Link>
-            )}
           </nav>
 
           <div className="hidden lg:flex items-center gap-4 shrink-0">
-            {user && (
-              <Link
-                to={isSuperAdmin(user?.email, user?.uid) ? '/superadmin' : '/dashboard'}
-                className="text-[13px] font-semibold text-[#1A1715] hover:text-[#C55221] transition-colors whitespace-nowrap shrink-0"
-              >
-                {isSuperAdmin(user?.email, user?.uid) ? 'Control Panel' : 'Dashboard'}
-              </Link>
-            )}
             <Link
-              to="/login"
+              to={user ? (isSuperAdmin(user?.email, user?.uid) ? '/superadmin' : '/dashboard') : '/login'}
               className="bg-[#C55221] hover:bg-[#9F3E16] text-white font-mono text-xs uppercase tracking-wider font-semibold px-4 py-2 rounded-sm transition-colors whitespace-nowrap shrink-0"
             >
-              {user ? 'Open Studio' : 'Get Started'}
+              {user ? (isSuperAdmin(user?.email, user?.uid) ? 'Control Panel' : 'Dashboard') : 'Get Started'}
             </Link>
           </div>
 
@@ -378,20 +365,32 @@ export function MarketingHome() {
               ))}
             </nav>
             <div className="mt-auto flex flex-col gap-3 pt-6 border-t border-[#D6D0C4]">
-              <Link
-                to={user ? '/dashboard' : '/login'}
-                onClick={() => setMenuOpen(false)}
-                className="text-center border border-[#D6D0C4] bg-[#FFFEFB] rounded-sm py-3 text-xs font-mono uppercase tracking-wider font-semibold text-[#1A1715]"
-              >
-                {user ? 'Go to Dashboard' : 'Sign In'}
-              </Link>
-              <Link
-                to="/login"
-                onClick={() => setMenuOpen(false)}
-                className="text-center bg-[#C55221] text-white rounded-sm py-3 text-xs font-mono uppercase tracking-wider font-semibold"
-              >
-                Create Your Invitation
-              </Link>
+              {user ? (
+                <Link
+                  to={isSuperAdmin(user?.email, user?.uid) ? '/superadmin' : '/dashboard'}
+                  onClick={() => setMenuOpen(false)}
+                  className="text-center bg-[#C55221] text-white rounded-sm py-3 text-xs font-mono uppercase tracking-wider font-semibold"
+                >
+                  {isSuperAdmin(user?.email, user?.uid) ? 'Control Panel' : 'Go to Dashboard'}
+                </Link>
+              ) : (
+                <>
+                  <Link
+                    to="/login"
+                    onClick={() => setMenuOpen(false)}
+                    className="text-center border border-[#D6D0C4] bg-[#FFFEFB] rounded-sm py-3 text-xs font-mono uppercase tracking-wider font-semibold text-[#1A1715]"
+                  >
+                    Sign In
+                  </Link>
+                  <Link
+                    to="/login"
+                    onClick={() => setMenuOpen(false)}
+                    className="text-center bg-[#C55221] text-white rounded-sm py-3 text-xs font-mono uppercase tracking-wider font-semibold"
+                  >
+                    Create Your Invitation
+                  </Link>
+                </>
+              )}
             </div>
           </motion.div>
         )}

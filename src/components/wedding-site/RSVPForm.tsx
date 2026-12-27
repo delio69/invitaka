@@ -5,6 +5,7 @@ import { useParams, useLocation } from "react-router-dom";
 import { motion, AnimatePresence } from "motion/react";
 import { Check, X, Church, Calendar, MapPin, Clock, AlertCircle, Loader2, Plus, Trash2 } from "lucide-react";
 import { useSettings } from "@/lib/settings";
+import { resolveSiteTheme, getContrastText, getContrastRatio, mixHex } from "@/lib/siteTheme";
 
 enum OperationType {
   CREATE = 'create',
@@ -675,35 +676,113 @@ export function RSVPForm({ rsvpDeadline: propRsvpDeadline }: { rsvpDeadline?: st
     isSubmittable
   });
 
-  // Theme dynamic colors styling
+  // Theme dynamic colors styling derived from active Site Style settings
+  const siteTheme = React.useMemo(() => resolveSiteTheme(settings), [settings]);
+  const cornerStyle = settings?.siteStyles?.cornerStyle || "sharp";
+  const siteRadius = cornerStyle === "rounded" ? "14px" : cornerStyle === "soft" ? "6px" : "0px";
+  const innerRadius = cornerStyle === "rounded" ? "10px" : cornerStyle === "soft" ? "4px" : "0px";
+  const isOutlineBtn = settings?.siteStyles?.buttonStyle === "outline";
+
+  const themeColors = React.useMemo(() => {
+    const cardBg = siteTheme.cardBg;
+    const baseText = getContrastText(cardBg, siteTheme.ink, "#FFFFFF");
+    const heading = getContrastRatio(siteTheme.ink, cardBg) >= 4.5 ? siteTheme.ink : baseText;
+    const body = mixHex(heading, cardBg, 0.34);
+    const muted = mixHex(heading, cardBg, 0.48);
+    const subtleBorder = siteTheme.borderSubtle;
+    const strongBorder = mixHex(subtleBorder, heading, 0.24);
+    const softSurface = siteTheme.softSurface;
+    const softSurfaceAlt = mixHex(cardBg, siteTheme.palette[1] || "#E0E0DB", 0.22);
+    const primaryBg = siteTheme.primaryBg;
+    const primaryText = siteTheme.primaryText;
+    const accentText =
+      getContrastRatio(siteTheme.accentOnLight, cardBg) >= 4.0
+        ? siteTheme.accentOnLight
+        : heading;
+    const outlineText =
+      getContrastRatio(primaryBg, cardBg) >= 4.0 ? primaryBg : heading;
+    const backdrop = `${mixHex("#000000", siteTheme.ink, 0.2)}a8`;
+
+    return {
+      cardBg,
+      heading,
+      body,
+      muted,
+      subtleBorder,
+      strongBorder,
+      softSurface,
+      softSurfaceAlt,
+      primaryBg,
+      primaryText,
+      accentBar: siteTheme.accentBar,
+      accentText,
+      outlineText,
+      backdrop,
+      fontHeading: "var(--heading-font, Georgia, serif)",
+      fontBody: "var(--body-font, system-ui, sans-serif)",
+    };
+  }, [siteTheme]);
+
   const getActiveStyle = (): React.CSSProperties => {
     return {
-      backgroundColor: "var(--palette-4, #0f172a)",
-      color: "var(--palette-0, #ffffff)",
-      borderColor: "var(--palette-4, #0f172a)",
+      backgroundColor: themeColors.primaryBg,
+      color: themeColors.primaryText,
+      borderColor: themeColors.primaryBg,
+      borderRadius: innerRadius,
     };
   };
 
   const getInactiveStyle = (): React.CSSProperties => {
     return {
-      backgroundColor: "transparent",
-      color: "var(--palette-3, #475569)",
-      borderColor: "var(--palette-1, #e2e8f0)",
+      backgroundColor: themeColors.cardBg,
+      color: themeColors.body,
+      borderColor: themeColors.subtleBorder,
+      borderRadius: innerRadius,
+    };
+  };
+
+  const getBadgeStyle = (): React.CSSProperties => {
+    return {
+      backgroundColor: themeColors.primaryBg,
+      color: themeColors.primaryText,
+      borderRadius: innerRadius,
     };
   };
 
   const getCustomButtonStyle = (): React.CSSProperties => {
+    if (isOutlineBtn) {
+      return {
+        backgroundColor: "transparent",
+        color: themeColors.outlineText,
+        borderColor: themeColors.primaryBg,
+        borderWidth: "1.5px",
+        borderStyle: "solid",
+        borderRadius: siteRadius,
+      };
+    }
     return {
-      backgroundColor: "var(--palette-4, #0f172a)",
-      color: "var(--palette-0, #ffffff)",
+      backgroundColor: themeColors.primaryBg,
+      color: themeColors.primaryText,
+      borderColor: themeColors.primaryBg,
+      borderWidth: "1px",
+      borderStyle: "solid",
+      borderRadius: siteRadius,
+    };
+  };
+
+  const getSecondaryButtonStyle = (): React.CSSProperties => {
+    return {
+      backgroundColor: "transparent",
+      color: themeColors.body,
+      borderColor: themeColors.strongBorder,
+      borderWidth: "1px",
+      borderStyle: "solid",
+      borderRadius: siteRadius,
     };
   };
 
   const getErrorModalButtonStyle = (): React.CSSProperties => {
-    return {
-      backgroundColor: "var(--palette-4, #0f172a)",
-      color: "var(--palette-0, #ffffff)",
-    };
+    return getCustomButtonStyle();
   };
 
   // Format dynamic RSVP deadline text
@@ -1113,37 +1192,62 @@ export function RSVPForm({ rsvpDeadline: propRsvpDeadline }: { rsvpDeadline?: st
   if (settingsLoading) {
     return (
       <div className="flex justify-center items-center py-20">
-        <Loader2 className="w-8 h-8 text-slate-400 animate-spin" />
-        <span className="ml-3 text-slate-500 font-sans text-sm">Loading RSVP Details...</span>
+        <Loader2 className="w-8 h-8 animate-spin" style={{ color: themeColors.muted }} />
+        <span className="ml-3 text-sm" style={{ color: themeColors.body, fontFamily: themeColors.fontBody }}>
+          Loading RSVP Details...
+        </span>
       </div>
     );
   }
 
   return (
-    <div className="space-y-8 font-sans">
+    <div className="space-y-8" style={{ fontFamily: themeColors.fontBody }}>
       
       {/* RSVP SEARCH CARD OR CONFIRMATION SCREEN */}
       {!submitted ? (
-        <div className="max-w-[540px] mx-auto bg-white p-8 md:p-12 border border-slate-100/90 shadow-[0_20px_50px_rgba(0,0,0,0.1)] rounded-sm text-black text-left relative">
+        <div
+          className="max-w-[540px] mx-auto p-8 md:p-12 shadow-[0_20px_50px_rgba(0,0,0,0.08)] text-left relative border"
+          style={{
+            backgroundColor: themeColors.cardBg,
+            borderColor: themeColors.subtleBorder,
+            color: themeColors.heading,
+            borderRadius: siteRadius,
+          }}
+        >
           
           {isPreview && (
-            <div className="mb-6 bg-slate-50 border border-slate-200 text-slate-700 p-4 rounded-sm text-xs flex items-center gap-2.5 font-sans">
-              <AlertCircle className="w-4 h-4 text-slate-400 shrink-0" />
+            <div
+              className="mb-6 p-4 text-xs flex items-center gap-2.5 border"
+              style={{
+                backgroundColor: themeColors.softSurface,
+                borderColor: themeColors.subtleBorder,
+                color: themeColors.body,
+                borderRadius: innerRadius,
+              }}
+            >
+              <AlertCircle className="w-4 h-4 shrink-0" style={{ color: themeColors.accentText }} />
               <span><strong>Testing Mode:</strong> You can fully search names and submit responses for testing. No response data will be stored.</span>
             </div>
           )}
           
           {/* Theme background colored Badge Label */}
           <div
-            style={getCustomButtonStyle()}
-            className="inline-block text-[9px] tracking-[0.25em] font-extrabold px-3.5 py-1 uppercase rounded-none mb-6 shadow-sm"
+            style={getBadgeStyle()}
+            className="inline-block text-[9px] tracking-[0.25em] font-extrabold px-3.5 py-1 uppercase mb-6 shadow-sm"
           >
             RSVP
           </div>
 
           {/* Countdown Numbers */}
           {effectiveRsvpDeadline && (
-            <div className="grid grid-cols-4 gap-2 max-w-[340px] mx-auto mb-8 bg-slate-50/50 p-4 border border-slate-100 rounded-sm">
+            <div
+              className="grid grid-cols-4 gap-2 max-w-[340px] mx-auto mb-8 p-4 border"
+              style={{
+                backgroundColor: themeColors.softSurface,
+                borderColor: themeColors.subtleBorder,
+                borderRadius: innerRadius,
+              }}
+            >
               {[
                 { val: timeLeft.days, unit: "Days" },
                 { val: timeLeft.hours, unit: "Hours" },
@@ -1151,10 +1255,16 @@ export function RSVPForm({ rsvpDeadline: propRsvpDeadline }: { rsvpDeadline?: st
                 { val: timeLeft.seconds, unit: "Secs" },
               ].map((item, idx) => (
                 <div key={idx} className="flex flex-col items-center">
-                  <span className="text-3xl md:text-4xl font-serif font-semibold text-slate-900 tracking-tight leading-none mb-1">
+                  <span
+                    className="text-3xl md:text-4xl font-semibold tracking-tight leading-none mb-1 tabular-nums"
+                    style={{ color: themeColors.heading, fontFamily: themeColors.fontHeading }}
+                  >
                     {item.val}
                   </span>
-                  <span className="text-[9px] uppercase tracking-wider text-slate-400 font-bold">
+                  <span
+                    className="text-[9px] uppercase tracking-wider font-bold"
+                    style={{ color: themeColors.muted }}
+                  >
                     {item.unit}
                   </span>
                 </div>
@@ -1165,24 +1275,36 @@ export function RSVPForm({ rsvpDeadline: propRsvpDeadline }: { rsvpDeadline?: st
           {/* Heading and Subheading */}
           {!isPreview && isPastDeadline ? (
             <>
-              <h3 className="font-serif font-bold text-3xl md:text-4xl text-slate-900 mb-2">
+              <h3
+                className="font-bold text-3xl md:text-4xl mb-2"
+                style={{ color: themeColors.heading, fontFamily: themeColors.fontHeading }}
+              >
                 RSVP Closed
               </h3>
-              <p className="text-slate-500 max-w-md mx-auto leading-relaxed mb-10 font-normal">
+              <p
+                className="max-w-md mx-auto leading-relaxed mb-10 font-normal"
+                style={{ color: themeColors.body }}
+              >
                 The deadline to RSVP for our wedding has passed. If you need to make changes or have questions, please reach out to us directly.
               </p>
             </>
           ) : (
             <>
-              <h3 className="font-serif font-bold text-3xl md:text-4xl text-slate-900 mb-2">
+              <h3
+                className="font-bold text-3xl md:text-4xl mb-2"
+                style={{ color: themeColors.heading, fontFamily: themeColors.fontHeading }}
+              >
                 Find your invite
               </h3>
-              <p className="text-slate-500 max-w-md mx-auto leading-relaxed mb-10 font-normal">
+              <p
+                className="max-w-md mx-auto leading-relaxed mb-10 font-normal"
+                style={{ color: themeColors.body }}
+              >
                 Let’s get your RSVP sorted. Whether it’s just you or your whole party, you’ll respond for everyone in one go.
                 {effectiveRsvpDeadline && (
                   <>
                     {" Please respond by "}
-                    <span style={{ color: "var(--palette-2)" }} className="font-semibold">
+                    <span style={{ color: themeColors.accentText }} className="font-semibold">
                       {formattedDeadline}
                     </span>
                     {"."}
@@ -1193,10 +1315,13 @@ export function RSVPForm({ rsvpDeadline: propRsvpDeadline }: { rsvpDeadline?: st
               {/* Inline line-styled input field */}
               <form onSubmit={handleSearch} className="space-y-6 text-left">
                 <div className="space-y-1">
-                  <label className="text-[10px] uppercase tracking-[0.18em] text-slate-500 font-bold block">
+                  <label
+                    className="text-[10px] uppercase tracking-[0.18em] font-bold block"
+                    style={{ color: themeColors.body }}
+                  >
                     Enter your full name
                   </label>
-                  <div className="text-slate-400 italic mb-2">
+                  <div className="italic mb-2 text-sm" style={{ color: themeColors.muted }}>
                     (Ex. Michael Doe or Doe Michael)
                   </div>
                   
@@ -1209,7 +1334,18 @@ export function RSVPForm({ rsvpDeadline: propRsvpDeadline }: { rsvpDeadline?: st
                         setSearchName(e.target.value);
                         setError(null);
                       }}
-                      className="w-full text-base md:text-lg border-0 border-b border-slate-200 focus:border-slate-800 focus:ring-0 outline-none rounded-none py-3 pr-10 bg-transparent placeholder-slate-300 transition-all font-sans"
+                      className="w-full text-base md:text-lg border-0 border-b focus:ring-0 outline-none rounded-none py-3 pr-10 bg-transparent transition-all"
+                      style={{
+                        color: themeColors.heading,
+                        borderColor: themeColors.strongBorder,
+                        fontFamily: themeColors.fontBody,
+                      }}
+                      onFocus={(e) => {
+                        e.currentTarget.style.borderColor = themeColors.primaryBg;
+                      }}
+                      onBlur={(e) => {
+                        e.currentTarget.style.borderColor = themeColors.strongBorder;
+                      }}
                     />
                     
                     {searchName && (
@@ -1219,7 +1355,8 @@ export function RSVPForm({ rsvpDeadline: propRsvpDeadline }: { rsvpDeadline?: st
                           setSearchName("");
                           setError(null);
                         }}
-                        className="absolute right-0 top-1/2 -translate-y-1/2 text-slate-400 hover:text-black p-1"
+                        className="absolute right-0 top-1/2 -translate-y-1/2 p-1 cursor-pointer transition-opacity hover:opacity-70"
+                        style={{ color: themeColors.muted }}
                       >
                         <X className="w-4.5 h-4.5" />
                       </button>
@@ -1238,7 +1375,7 @@ export function RSVPForm({ rsvpDeadline: propRsvpDeadline }: { rsvpDeadline?: st
                   type="submit"
                   disabled={loading}
                   style={getCustomButtonStyle()}
-                  className="w-full active:scale-[0.98] transition-all py-4 uppercase tracking-[0.2em] text-xs font-bold rounded-none flex justify-center items-center gap-2 shadow-sm border-0 cursor-pointer"
+                  className="w-full active:scale-[0.98] hover:opacity-90 transition-all py-4 uppercase tracking-[0.2em] text-xs font-bold flex justify-center items-center gap-2 shadow-sm cursor-pointer"
                 >
                   {loading ? (
                     <>
@@ -1259,17 +1396,36 @@ export function RSVPForm({ rsvpDeadline: propRsvpDeadline }: { rsvpDeadline?: st
         <motion.div
           initial={{ opacity: 0, scale: 0.98 }}
           animate={{ opacity: 1, scale: 1 }}
-          className="max-w-[540px] mx-auto bg-white p-12 border border-slate-200 text-center space-y-6 text-black rounded-sm shadow-[0_8px_30px_rgb(0,0,0,0.02)]"
+          className="max-w-[540px] mx-auto p-12 border text-center space-y-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)]"
+          style={{
+            backgroundColor: themeColors.cardBg,
+            borderColor: themeColors.subtleBorder,
+            color: themeColors.heading,
+            borderRadius: siteRadius,
+          }}
         >
-          <div className="w-14 h-14 rounded-full bg-emerald-50 border border-emerald-100 text-emerald-600 flex items-center justify-center mx-auto mb-4">
+          <div
+            className="w-14 h-14 rounded-full border flex items-center justify-center mx-auto mb-4"
+            style={{
+              backgroundColor: themeColors.softSurface,
+              borderColor: themeColors.subtleBorder,
+              color: themeColors.accentText,
+            }}
+          >
             <Check className="w-7 h-7" />
           </div>
 
-          <h3 className="font-serif text-3xl font-bold text-slate-900">
+          <h3
+            className="text-3xl font-bold"
+            style={{ color: themeColors.heading, fontFamily: themeColors.fontHeading }}
+          >
             Thank You!
           </h3>
 
-          <p className="text-slate-500 text-sm md:text-base leading-relaxed max-w-sm mx-auto">
+          <p
+            className="text-sm md:text-base leading-relaxed max-w-sm mx-auto"
+            style={{ color: themeColors.body }}
+          >
             Your RSVP responses have been saved successfully. We can't wait to share our special day with you!
           </p>
 
@@ -1281,7 +1437,7 @@ export function RSVPForm({ rsvpDeadline: propRsvpDeadline }: { rsvpDeadline?: st
                 setShowModal(true);
               }}
               style={getCustomButtonStyle()}
-              className="w-full py-4 text-xs font-bold uppercase tracking-[0.18em] rounded-none transition-all cursor-pointer border-0"
+              className="w-full py-4 text-xs font-bold uppercase tracking-[0.18em] hover:opacity-90 transition-all cursor-pointer"
             >
               Update RSVP
             </button>
@@ -1298,7 +1454,8 @@ export function RSVPForm({ rsvpDeadline: propRsvpDeadline }: { rsvpDeadline?: st
                 setOriginalPlusOnes({});
                 setIsUpdateFlow(false);
               }}
-              className="w-full bg-transparent text-slate-400 hover:text-slate-900 py-2.5 text-xs font-semibold uppercase tracking-[0.18em] rounded-none transition-all cursor-pointer border-0"
+              className="w-full bg-transparent py-2.5 text-xs font-semibold uppercase tracking-[0.18em] transition-opacity hover:opacity-80 cursor-pointer border-0"
+              style={{ color: themeColors.muted }}
             >
               Check Another Guest
             </button>
@@ -1309,19 +1466,35 @@ export function RSVPForm({ rsvpDeadline: propRsvpDeadline }: { rsvpDeadline?: st
       {/* TWO-COLUMN RSVP OPTIONS MODAL OVERLAY */}
       <AnimatePresence>
         {showModal && (
-          <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/65 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6 md:p-10">
+          <div
+            className="fixed inset-0 z-50 overflow-y-auto backdrop-blur-sm flex items-center justify-center p-4 sm:p-6 md:p-10"
+            style={{ backgroundColor: themeColors.backdrop }}
+          >
             
             <motion.div
               initial={{ opacity: 0, y: 15, scale: 0.98 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 15, scale: 0.98 }}
               transition={{ duration: 0.25 }}
-              className="relative bg-white w-full max-w-5xl rounded-sm shadow-2xl overflow-hidden grid grid-cols-1 md:grid-cols-12 max-h-[90vh] md:max-h-[85vh] overflow-y-auto md:overflow-visible"
+              className="relative w-full max-w-5xl shadow-2xl overflow-hidden grid grid-cols-1 md:grid-cols-12 max-h-[90vh] md:max-h-[85vh] overflow-y-auto md:overflow-visible border"
+              style={{
+                backgroundColor: themeColors.cardBg,
+                borderColor: themeColors.subtleBorder,
+                borderRadius: siteRadius,
+              }}
             >
               {loading && (
-                <div className="absolute inset-0 bg-white/95 backdrop-blur-[2px] z-50 flex flex-col items-center justify-center min-h-[400px]">
-                  <Loader2 className="w-8 h-8 text-slate-800 animate-spin" />
-                  <span className="mt-4 text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500">Loading Invite...</span>
+                <div
+                  className="absolute inset-0 backdrop-blur-[2px] z-50 flex flex-col items-center justify-center min-h-[400px]"
+                  style={{ backgroundColor: `${themeColors.cardBg}f2` }}
+                >
+                  <Loader2 className="w-8 h-8 animate-spin" style={{ color: themeColors.heading }} />
+                  <span
+                    className="mt-4 text-[10px] font-bold uppercase tracking-[0.2em]"
+                    style={{ color: themeColors.muted }}
+                  >
+                    Loading Invite...
+                  </span>
                 </div>
               )}
               
@@ -1332,8 +1505,8 @@ export function RSVPForm({ rsvpDeadline: propRsvpDeadline }: { rsvpDeadline?: st
                     {/* Header elements inside Left Column */}
                     <div className="flex justify-between items-start">
                       <div
-                        style={getCustomButtonStyle()}
-                        className="inline-block text-[9px] tracking-[0.25em] font-extrabold px-3.5 py-1 uppercase rounded-none shadow-sm"
+                        style={getBadgeStyle()}
+                        className="inline-block text-[9px] tracking-[0.25em] font-extrabold px-3.5 py-1 uppercase shadow-sm"
                       >
                         RSVP
                       </div>
@@ -1341,7 +1514,8 @@ export function RSVPForm({ rsvpDeadline: propRsvpDeadline }: { rsvpDeadline?: st
                       {/* Close X */}
                       <button
                         onClick={() => setShowModal(false)}
-                        className="text-slate-400 hover:text-black transition-colors p-1 cursor-pointer"
+                        className="transition-opacity hover:opacity-65 p-1 cursor-pointer"
+                        style={{ color: themeColors.muted }}
                       >
                         <X className="w-5 h-5" />
                       </button>
@@ -1356,8 +1530,17 @@ export function RSVPForm({ rsvpDeadline: propRsvpDeadline }: { rsvpDeadline?: st
                           </div>
                         </div>
                       ) : party.length > 0 && votes[party[0]] === "Not Response Yet" ? (
-                        <div className="w-12 h-12 rounded-full bg-slate-50 border border-slate-200 flex items-center justify-center shrink-0">
-                          <div className="w-6 h-6 rounded-full bg-slate-500 flex items-center justify-center text-white">
+                        <div
+                          className="w-12 h-12 rounded-full border flex items-center justify-center shrink-0"
+                          style={{
+                            backgroundColor: themeColors.softSurface,
+                            borderColor: themeColors.subtleBorder,
+                          }}
+                        >
+                          <div
+                            className="w-6 h-6 rounded-full flex items-center justify-center"
+                            style={{ backgroundColor: themeColors.muted, color: themeColors.cardBg }}
+                          >
                             <AlertCircle className="w-3.5 h-3.5" strokeWidth={3} />
                           </div>
                         </div>
@@ -1369,12 +1552,15 @@ export function RSVPForm({ rsvpDeadline: propRsvpDeadline }: { rsvpDeadline?: st
                         </div>
                       )}
                       <div className="space-y-1">
-                        <h2 className="font-serif font-bold text-2xl sm:text-3xl text-slate-900 leading-tight">
+                        <h2
+                          className="font-bold text-2xl sm:text-3xl leading-tight"
+                          style={{ color: themeColors.heading, fontFamily: themeColors.fontHeading }}
+                        >
                           {party.length > 0 && votes[party[0]] === "Not Response Yet"
                             ? "RSVP Not Yet Submitted"
                             : "RSVP Already Submitted"}
                         </h2>
-                        <p className="text-slate-500 text-sm sm:text-base font-normal">
+                        <p className="text-sm sm:text-base font-normal" style={{ color: themeColors.body }}>
                           {party.length > 0 && votes[party[0]] === "Not Response Yet"
                             ? "Please complete your RSVP. We’re excited to celebrate with you."
                             : party.length > 0 && votes[party[0]] === "no"
@@ -1385,27 +1571,54 @@ export function RSVPForm({ rsvpDeadline: propRsvpDeadline }: { rsvpDeadline?: st
                     </div>
 
                     {/* Guests & Responses summary container */}
-                    <div className="p-5 border border-slate-200/85 bg-slate-50/20 rounded-xl space-y-3">
-                      <div className="text-[10px] uppercase tracking-[0.18em] font-extrabold text-slate-400">
+                    <div
+                      className="p-5 border space-y-3"
+                      style={{
+                        backgroundColor: themeColors.softSurfaceAlt,
+                        borderColor: themeColors.subtleBorder,
+                        borderRadius: siteRadius,
+                      }}
+                    >
+                      <div
+                        className="text-[10px] uppercase tracking-[0.18em] font-extrabold"
+                        style={{ color: themeColors.muted }}
+                      >
                         GUESTS & RESPONSES
                       </div>
-                      <div className="divide-y divide-slate-100/80">
-                        {party.map((guestName, idx) => {
+                      <div className="divide-y" style={{ borderColor: themeColors.subtleBorder }}>
+                        {party.map((guestName) => {
                           const vote = votes[guestName];
                           const displayVote = vote === "yes" ? "YES" : vote === "no" ? "NO" : "Not Response Yet";
                           const badgeClass = vote === "yes"
-                            ? "bg-emerald-50 text-emerald-600 border border-emerald-100"
+                            ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
                             : vote === "no"
-                            ? "bg-red-50 text-red-600 border border-red-100"
-                            : "bg-slate-100 text-slate-500 border border-slate-200";
+                            ? "bg-red-50 text-red-700 border border-red-200"
+                            : "border";
+                          const neutralBadgeStyle = vote !== "yes" && vote !== "no"
+                            ? {
+                                backgroundColor: themeColors.softSurface,
+                                borderColor: themeColors.subtleBorder,
+                                color: themeColors.body,
+                              }
+                            : undefined;
 
                           return (
-                            <div key={guestName} className="py-3 first:pt-0 last:pb-0">
+                            <div
+                              key={guestName}
+                              className="py-3 first:pt-0 last:pb-0"
+                              style={{ borderColor: themeColors.subtleBorder }}
+                            >
                               <div className="flex items-center justify-between">
-                                <span className="font-sans font-bold text-slate-800 text-sm tracking-wider uppercase">
+                                <span
+                                  className="font-bold text-sm tracking-wider uppercase"
+                                  style={{ color: themeColors.heading }}
+                                >
                                   {guestName}
                                 </span>
-                                <span className={`text-[9px] font-black tracking-widest uppercase px-2 py-0.5 rounded-sm ${badgeClass}`}>
+                                <span
+                                  className={`text-[9px] font-black tracking-widest uppercase px-2 py-0.5 ${badgeClass}`}
+                                  style={{ ...neutralBadgeStyle, borderRadius: innerRadius }}
+                                >
                                   {displayVote}
                                 </span>
                               </div>
@@ -1414,24 +1627,51 @@ export function RSVPForm({ rsvpDeadline: propRsvpDeadline }: { rsvpDeadline?: st
                               {(plusOnes[guestName] || []).filter(c => c.trim()).map((companionName) => {
                                 const compVote = votes[companionName];                
                                 const displayCompVote = companionApprovals[companionName] === false ? "Invalid" : (compVote === "yes" ? "YES" : compVote === "no" ? "NO" : "Not Response Yet");
+                                const isNeutralComp = companionApprovals[companionName] !== false && compVote !== "yes" && compVote !== "no";
                                 const compBadgeClass = companionApprovals[companionName] === false 
                                   ? "bg-red-50 text-red-600 border border-red-100"
                                   : (compVote === "yes"
                                     ? "bg-emerald-50 text-emerald-600 border border-emerald-100"
                                     : compVote === "no"
                                     ? "bg-red-50 text-red-600 border border-red-100"
-                                    : "bg-slate-100 text-slate-500 border border-slate-200");
+                                    : "border");
 
                                 return (
                                   <div 
                                     key={companionName}
-                                    className={`grid grid-cols-3 gap-2 items-center text-[10px] my-2 p-2 rounded border border-slate-100 ${companionApprovals[companionName] === false ? 'bg-red-50' : 'bg-white'}`}
+                                    className={`grid grid-cols-3 gap-2 items-center text-[10px] my-2 p-2 border ${companionApprovals[companionName] === false ? 'bg-red-50 border-red-100' : ''}`}
+                                    style={
+                                      companionApprovals[companionName] === false
+                                        ? { borderRadius: innerRadius }
+                                        : {
+                                            backgroundColor: themeColors.cardBg,
+                                            borderColor: themeColors.subtleBorder,
+                                            borderRadius: innerRadius,
+                                          }
+                                    }
                                   >
-                                    <span className="font-bold text-slate-800 truncate">{companionName}</span>
-                                    <span className={`text-[8px] font-bold uppercase text-center ${companionApprovals[companionName] === true ? 'text-green-600' : companionApprovals[companionName] === false ? 'text-red-500' : 'text-slate-400'}`}>
+                                    <span className="font-bold truncate" style={{ color: themeColors.heading }}>
+                                      {companionName}
+                                    </span>
+                                    <span
+                                      className={`text-[8px] font-bold uppercase text-center ${companionApprovals[companionName] === true ? 'text-emerald-600' : companionApprovals[companionName] === false ? 'text-red-500' : ''}`}
+                                      style={companionApprovals[companionName] === undefined ? { color: themeColors.muted } : undefined}
+                                    >
                                        {companionApprovals[companionName] === true ? "Approved" : companionApprovals[companionName] === false ? "Disapproved" : "Pending"}
                                     </span>
-                                    <span className={`text-[8px] font-bold uppercase text-center px-1 py-0.5 rounded ${compBadgeClass}`}>
+                                    <span
+                                      className={`text-[8px] font-bold uppercase text-center px-1 py-0.5 ${compBadgeClass}`}
+                                      style={
+                                        isNeutralComp
+                                          ? {
+                                              backgroundColor: themeColors.softSurface,
+                                              borderColor: themeColors.subtleBorder,
+                                              color: themeColors.body,
+                                              borderRadius: innerRadius,
+                                            }
+                                          : { borderRadius: innerRadius }
+                                      }
+                                    >
                                       {displayCompVote}
                                     </span>
                                   </div>
@@ -1443,18 +1683,23 @@ export function RSVPForm({ rsvpDeadline: propRsvpDeadline }: { rsvpDeadline?: st
                       </div>
                     </div>
 
-                    {/* Bottom buttons: CLOSE (outline style) and UPDATE RSVP (solid black background with white text) */}
-                    <div className="pt-4 border-t border-slate-100 flex items-center gap-3 w-full">
+                    {/* Bottom buttons: CLOSE (secondary outline) and UPDATE RSVP (primary themed button) */}
+                    <div
+                      className="pt-4 border-t flex items-center gap-3 w-full"
+                      style={{ borderColor: themeColors.subtleBorder }}
+                    >
                       <button
                         onClick={() => setShowModal(false)}
-                        className="flex-1 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-lg py-3 text-xs font-black tracking-widest uppercase transition-all active:scale-95 cursor-pointer h-auto text-center font-sans shadow-sm"
+                        style={getSecondaryButtonStyle()}
+                        className="flex-1 hover:opacity-80 py-3 text-xs font-black tracking-widest uppercase transition-all active:scale-95 cursor-pointer h-auto text-center shadow-sm"
                       >
                         CLOSE
                       </button>
                       
                       <button
                         onClick={() => setShowAlreadySubmittedView(false)}
-                        className="flex-1 bg-white hover:bg-slate-50 text-slate-900 border border-slate-300 rounded-lg py-3 text-xs font-black tracking-widest uppercase transition-all active:scale-95 cursor-pointer h-auto text-center font-sans shadow-sm"
+                        style={getCustomButtonStyle()}
+                        className="flex-1 hover:opacity-90 py-3 text-xs font-black tracking-widest uppercase transition-all active:scale-95 cursor-pointer h-auto text-center shadow-sm"
                       >
                         UPDATE RSVP
                       </button>
@@ -1465,8 +1710,8 @@ export function RSVPForm({ rsvpDeadline: propRsvpDeadline }: { rsvpDeadline?: st
                     {/* Header elements inside Left Column */}
                     <div className="flex justify-between items-start">
                       <div
-                        style={getCustomButtonStyle()}
-                        className="inline-block text-[9px] tracking-[0.25em] font-extrabold px-3 py-1 uppercase rounded-none shadow-sm"
+                        style={getBadgeStyle()}
+                        className="inline-block text-[9px] tracking-[0.25em] font-extrabold px-3 py-1 uppercase shadow-sm"
                       >
                         RSVP
                       </div>
@@ -1474,7 +1719,8 @@ export function RSVPForm({ rsvpDeadline: propRsvpDeadline }: { rsvpDeadline?: st
                       {/* Close X */}
                       <button
                         onClick={() => setShowModal(false)}
-                        className="text-slate-400 hover:text-black transition-colors p-1 cursor-pointer"
+                        className="transition-opacity hover:opacity-65 p-1 cursor-pointer"
+                        style={{ color: themeColors.muted }}
                       >
                         <X className="w-5 h-5" />
                       </button>
@@ -1482,10 +1728,16 @@ export function RSVPForm({ rsvpDeadline: propRsvpDeadline }: { rsvpDeadline?: st
 
                     {/* Subtitle & Header */}
                     <div className="space-y-1">
-                      <span className="text-[10px] uppercase tracking-[0.2em] font-bold text-slate-400 block">
+                      <span
+                        className="text-[10px] uppercase tracking-[0.2em] font-bold block"
+                        style={{ color: themeColors.accentText }}
+                      >
                         Event: Wedding Day
                       </span>
-                      <h2 className="font-serif font-bold text-2xl sm:text-3xl text-slate-900 tracking-normal">
+                      <h2
+                        className="font-bold text-2xl sm:text-3xl tracking-normal"
+                        style={{ color: themeColors.heading, fontFamily: themeColors.fontHeading }}
+                      >
                         Please respond for each guest:
                       </h2>
                     </div>
@@ -1495,12 +1747,23 @@ export function RSVPForm({ rsvpDeadline: propRsvpDeadline }: { rsvpDeadline?: st
                       {party.map((guestName, idx) => (
                         <div
                           key={guestName}
-                          className="p-4 border border-slate-200 bg-slate-50/40 rounded-sm flex flex-col gap-4 animate-in fade-in duration-300"
+                          className="p-4 border flex flex-col gap-4 animate-in fade-in duration-300"
+                          style={{
+                            backgroundColor: themeColors.softSurface,
+                            borderColor: themeColors.subtleBorder,
+                            borderRadius: siteRadius,
+                          }}
                         >
                           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                             <div className="flex items-center gap-2.5">
-                              <div className="w-1.5 h-1.5 bg-slate-950 rounded-full" />
-                              <span className="font-sans font-bold text-slate-800 text-sm tracking-wider uppercase">
+                              <div
+                                className="w-1.5 h-1.5 rounded-full shrink-0"
+                                style={{ backgroundColor: themeColors.accentBar }}
+                              />
+                              <span
+                                className="font-bold text-sm tracking-wider uppercase"
+                                style={{ color: themeColors.heading }}
+                              >
                                 {guestName}
                               </span>
                             </div>
@@ -1511,7 +1774,7 @@ export function RSVPForm({ rsvpDeadline: propRsvpDeadline }: { rsvpDeadline?: st
                                 type="button"
                                 onClick={() => handleVote(guestName, "yes")}
                                 style={votes[guestName] === "yes" ? getActiveStyle() : getInactiveStyle()}
-                                className="flex-1 sm:flex-none px-6 py-2.5 text-xs uppercase tracking-[0.15em] font-extrabold rounded-none border transition-all duration-200 select-none cursor-pointer"
+                                className="flex-1 sm:flex-none px-6 py-2.5 text-xs uppercase tracking-[0.15em] font-extrabold border transition-all duration-200 select-none cursor-pointer hover:opacity-90"
                               >
                                 Yes
                               </button>
@@ -1520,7 +1783,7 @@ export function RSVPForm({ rsvpDeadline: propRsvpDeadline }: { rsvpDeadline?: st
                                 type="button"
                                 onClick={() => handleVote(guestName, "no")}
                                 style={votes[guestName] === "no" ? getActiveStyle() : getInactiveStyle()}
-                                className="flex-1 sm:flex-none px-6 py-2.5 text-xs uppercase tracking-[0.15em] font-extrabold rounded-none border transition-all duration-200 select-none cursor-pointer"
+                                className="flex-1 sm:flex-none px-6 py-2.5 text-xs uppercase tracking-[0.15em] font-extrabold border transition-all duration-200 select-none cursor-pointer hover:opacity-90"
                               >
                                 No
                               </button>
@@ -1530,16 +1793,33 @@ export function RSVPForm({ rsvpDeadline: propRsvpDeadline }: { rsvpDeadline?: st
                           {/* PLUS ONE COMPANIONS MANAGED HERE (Nested under their respective owner guest) */}
                           <div className="space-y-3">
                             {(plusOnes[guestName] || []).length > 0 && (
-                              <div className="mt-2 p-3 bg-white border border-slate-150 rounded-sm">
-                                <div className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2 border-b border-slate-200 pb-1">Companions / Plus One</div>
+                              <div
+                                className="mt-2 p-3 border"
+                                style={{
+                                  backgroundColor: themeColors.cardBg,
+                                  borderColor: themeColors.subtleBorder,
+                                  borderRadius: innerRadius,
+                                }}
+                              >
+                                <div
+                                  className="text-[10px] font-bold uppercase tracking-widest mb-2 border-b pb-1"
+                                  style={{ color: themeColors.muted, borderColor: themeColors.subtleBorder }}
+                                >
+                                  Companions / Plus One
+                                </div>
                                 {(plusOnes[guestName] || []).map((companionName, pIdx) => (
                                     <div
                                       key={`plus-one-${guestName}-${pIdx}`}
                                       className={`animate-in fade-in duration-300 ${companionApprovals[companionName] === false ? 'bg-red-50' : ''}`}
                                     >
                                       {/* Companion name inputs and status */}
-                                      <div className="grid grid-cols-5 gap-2 items-center mb-2 text-center py-2 border-b border-slate-50">
-                                        <span className="col-span-1 text-[9px] text-slate-400 font-bold">#{pIdx + 1}</span>
+                                      <div
+                                        className="grid grid-cols-5 gap-2 items-center mb-2 text-center py-2 border-b"
+                                        style={{ borderColor: themeColors.subtleBorder }}
+                                      >
+                                        <span className="col-span-1 text-[9px] font-bold" style={{ color: themeColors.muted }}>
+                                          #{pIdx + 1}
+                                        </span>
                                         <input
                                           type="text"
                                           placeholder="Name"
@@ -1565,10 +1845,18 @@ export function RSVPForm({ rsvpDeadline: propRsvpDeadline }: { rsvpDeadline?: st
                                               return copy;
                                             });
                                           }}
-                                          className="col-span-1 text-[10px] border-b border-slate-200 outline-none pb-1 bg-transparent placeholder-slate-300 font-sans"
+                                          className="col-span-1 text-[10px] border-b outline-none pb-1 bg-transparent"
+                                          style={{
+                                            color: themeColors.heading,
+                                            borderColor: themeColors.strongBorder,
+                                            fontFamily: themeColors.fontBody,
+                                          }}
                                         />
                                         
-                                        <div className={`col-span-1 text-[9px] font-bold uppercase ${companionApprovals[companionName] === true ? 'text-green-600' : companionApprovals[companionName] === false ? 'text-red-500' : 'text-slate-400'}`}>
+                                        <div
+                                          className={`col-span-1 text-[9px] font-bold uppercase ${companionApprovals[companionName] === true ? 'text-emerald-600' : companionApprovals[companionName] === false ? 'text-red-500' : ''}`}
+                                          style={companionApprovals[companionName] === undefined ? { color: themeColors.muted } : undefined}
+                                        >
                                           {companionApprovals[companionName] === true ? "Approved" : companionApprovals[companionName] === false ? "Disapproved" : "Pending"}
                                         </div>
 
@@ -1582,7 +1870,7 @@ export function RSVPForm({ rsvpDeadline: propRsvpDeadline }: { rsvpDeadline?: st
                                                 type="button"
                                                 onClick={() => handleVote(companionName, choice)}
                                                 style={votes[companionName] === choice ? getActiveStyle() : getInactiveStyle()}
-                                                className="px-1.5 py-0.5 text-[8px] uppercase tracking-wider font-extrabold rounded-none border transition-all cursor-pointer"
+                                                className="px-1.5 py-0.5 text-[8px] uppercase tracking-wider font-extrabold border transition-all cursor-pointer"
                                               >
                                                 {choice === "yes" ? "Y" : "N"}
                                               </button>
@@ -1629,7 +1917,12 @@ export function RSVPForm({ rsvpDeadline: propRsvpDeadline }: { rsvpDeadline?: st
                                       [guestName]: [...(prev[guestName] || []), ""]
                                     }));
                                   }}
-                                  className="w-full border-2 border-dashed border-slate-200 hover:border-slate-400 p-4 rounded-sm flex items-center justify-center gap-2 text-slate-500 hover:text-slate-800 text-xs font-bold uppercase tracking-wider transition-colors py-3 cursor-pointer"
+                                  className="w-full border-2 border-dashed p-4 flex items-center justify-center gap-2 text-xs font-bold uppercase tracking-wider transition-opacity hover:opacity-80 py-3 cursor-pointer"
+                                  style={{
+                                    borderColor: themeColors.strongBorder,
+                                    color: themeColors.body,
+                                    borderRadius: innerRadius,
+                                  }}
                                 >
                                   <Plus className="w-4 h-4" />
                                   Add Companion / Plus One ({(plusOnes[guestName] || []).filter(p => companionApprovals[p] !== false).length}/{isPreview ? Math.max(settings?.plusOneLimit ?? 0, 2) : settings.plusOneLimit})
@@ -1642,24 +1935,39 @@ export function RSVPForm({ rsvpDeadline: propRsvpDeadline }: { rsvpDeadline?: st
 
                     {/* Shared Party wishes message */}
                     <div className="space-y-2">
-                      <label className="text-[10px] uppercase tracking-widest text-slate-400 font-bold block">
+                      <label
+                        className="text-[10px] uppercase tracking-widest font-bold block"
+                        style={{ color: themeColors.muted }}
+                      >
                         Wishes for the Couple (Optional)
                       </label>
                       <textarea
                         placeholder="Leave a message or warm wish for the couple..."
                         value={message}
                         onChange={(e) => setMessage(e.target.value)}
-                        className="w-full border border-slate-200 focus:border-slate-800 focus:ring-0 outline-none p-3.5 bg-transparent min-h-[90px] text-sm text-slate-800 rounded-sm font-sans placeholder-slate-300 resize-none"
+                        className="w-full border focus:ring-0 outline-none p-3.5 bg-transparent min-h-[90px] text-sm resize-none transition-colors"
+                        style={{
+                          borderColor: themeColors.strongBorder,
+                          color: themeColors.heading,
+                          borderRadius: innerRadius,
+                          fontFamily: themeColors.fontBody,
+                        }}
+                        onFocus={(e) => {
+                          e.currentTarget.style.borderColor = themeColors.primaryBg;
+                        }}
+                        onBlur={(e) => {
+                          e.currentTarget.style.borderColor = themeColors.strongBorder;
+                        }}
                       />
                     </div>
 
                     {/* Submitting bottom row button */}
-                    <div className="pt-4 border-t border-slate-100">
+                    <div className="pt-4 border-t" style={{ borderColor: themeColors.subtleBorder }}>
                       <button
                         onClick={handleRSVPSubmit}
                         disabled={loading || !isSubmittable}
                         style={getCustomButtonStyle()}
-                        className={`w-full active:scale-[0.99] py-4.5 uppercase tracking-[0.25em] text-xs font-bold rounded-none flex justify-center items-center gap-2 shadow-md transition-all border-0 cursor-pointer ${
+                        className={`w-full active:scale-[0.99] hover:opacity-90 py-4.5 uppercase tracking-[0.25em] text-xs font-bold flex justify-center items-center gap-2 shadow-md transition-all cursor-pointer ${
                           (loading || !isSubmittable) 
                           ? 'opacity-50 cursor-not-allowed' 
                           : ''
@@ -1680,14 +1988,23 @@ export function RSVPForm({ rsvpDeadline: propRsvpDeadline }: { rsvpDeadline?: st
               </div>
 
               {/* RIGHT COLUMN: WEDDING INFORMATION DETAILS SIDEBAR */}
-              <div className="md:col-span-5 bg-slate-50/70 p-6 sm:p-8 md:p-10 flex flex-col justify-start items-start space-y-6 border-t md:border-t-0 md:border-l border-slate-100 text-left">
+              <div
+                className="md:col-span-5 p-6 sm:p-8 md:p-10 flex flex-col justify-start items-start space-y-6 border-t md:border-t-0 md:border-l text-left"
+                style={{
+                  backgroundColor: themeColors.softSurface,
+                  borderColor: themeColors.subtleBorder,
+                }}
+              >
                 
                 <div>
-                  <h3 className="font-serif font-extrabold text-2xl text-slate-950 leading-tight">
+                  <h3
+                    className="font-extrabold text-2xl leading-tight"
+                    style={{ color: themeColors.heading, fontFamily: themeColors.fontHeading }}
+                  >
                     Wedding Day
                   </h3>
-                  <hr className="border-slate-200/80 my-3" />
-                  <p className="text-base text-slate-500 leading-relaxed font-normal">
+                  <hr className="my-3" style={{ borderColor: themeColors.subtleBorder }} />
+                  <p className="text-base leading-relaxed font-normal" style={{ color: themeColors.body }}>
                     The ceremony will take place at the church, followed by a reception. We hope you can be part of our special day.
                   </p>
                 </div>
@@ -1697,14 +2014,24 @@ export function RSVPForm({ rsvpDeadline: propRsvpDeadline }: { rsvpDeadline?: st
                   
                   {/* Church details from settings */}
                   <div className="flex items-start gap-3.5">
-                    <div className="w-12 h-12 rounded-full bg-white border border-slate-200/90 flex items-center justify-center text-slate-800 flex-shrink-0 shadow-sm">
-                      <Church className="w-5 h-5 stroke-[1.25]" />
+                    <div
+                      className="w-12 h-12 rounded-full border flex items-center justify-center flex-shrink-0 shadow-sm"
+                      style={{
+                        backgroundColor: themeColors.cardBg,
+                        borderColor: themeColors.subtleBorder,
+                        color: themeColors.accentText,
+                      }}
+                    >
+                      <Church className="w-5 h-5 stroke-[1.35]" />
                     </div>
                     <div>
-                      <h4 className="font-serif text-base font-bold text-slate-900 leading-tight">
+                      <h4
+                        className="text-base font-bold leading-tight"
+                        style={{ color: themeColors.heading, fontFamily: themeColors.fontHeading }}
+                      >
                         {ceremony.name}
                       </h4>
-                      <p className="text-base text-slate-400 mt-1 leading-relaxed">
+                      <p className="text-base mt-1 leading-relaxed" style={{ color: themeColors.body }}>
                         {ceremony.address}
                       </p>
                     </div>
@@ -1712,24 +2039,45 @@ export function RSVPForm({ rsvpDeadline: propRsvpDeadline }: { rsvpDeadline?: st
 
                   {/* Calendar / Date details */}
                   <div className="flex items-start gap-4">
-                    <div className="w-12 h-12 rounded-full bg-white border border-slate-200/90 flex flex-col items-center justify-start text-slate-800 flex-shrink-0 shadow-sm overflow-hidden">
-                      <div className="bg-slate-50/80 w-full text-center py-1.5 border-b border-slate-100">
-                        <span className="text-[8px] uppercase tracking-widest font-black text-slate-400 block leading-none">
+                    <div
+                      className="w-12 h-12 rounded-full border flex flex-col items-center justify-start flex-shrink-0 shadow-sm overflow-hidden"
+                      style={{
+                        backgroundColor: themeColors.cardBg,
+                        borderColor: themeColors.subtleBorder,
+                      }}
+                    >
+                      <div
+                        className="w-full text-center py-1.5 border-b"
+                        style={{
+                          backgroundColor: themeColors.primaryBg,
+                          borderColor: themeColors.primaryBg,
+                        }}
+                      >
+                        <span
+                          className="text-[8px] uppercase tracking-widest font-black block leading-none"
+                          style={{ color: themeColors.primaryText }}
+                        >
                           {weddingDateInfo.month}
                         </span>
                       </div>
                       <div className="flex-1 flex items-center justify-center w-full">
-                        <span className="text-xl font-serif font-bold text-slate-900 leading-none -mt-0.5">
+                        <span
+                          className="text-xl font-bold leading-none -mt-0.5"
+                          style={{ color: themeColors.heading, fontFamily: themeColors.fontHeading }}
+                        >
                           {weddingDateInfo.day}
                         </span>
                       </div>
                     </div>
                     <div>
-                      <h4 className="font-serif text-base font-bold text-slate-900 leading-tight">
+                      <h4
+                        className="text-base font-bold leading-tight"
+                        style={{ color: themeColors.heading, fontFamily: themeColors.fontHeading }}
+                      >
                         {weddingDateInfo.full}
                       </h4>
-                      <div className="flex items-center gap-1.5 text-base text-slate-400 mt-1">
-                        <Clock className="w-3.5 h-3.5 text-slate-400" />
+                      <div className="flex items-center gap-1.5 text-base mt-1" style={{ color: themeColors.body }}>
+                        <Clock className="w-3.5 h-3.5" style={{ color: themeColors.accentText }} />
                         <span>at {ceremony.time}</span>
                       </div>
                     </div>
@@ -1737,14 +2085,24 @@ export function RSVPForm({ rsvpDeadline: propRsvpDeadline }: { rsvpDeadline?: st
 
                   {/* Reception Venue details from settings */}
                   <div className="flex items-start gap-3.5">
-                    <div className="w-12 h-12 rounded-full bg-white border border-slate-200/90 flex items-center justify-center text-slate-800 flex-shrink-0 shadow-sm">
-                      <MapPin className="w-5 h-5 stroke-[1.25]" />
+                    <div
+                      className="w-12 h-12 rounded-full border flex items-center justify-center flex-shrink-0 shadow-sm"
+                      style={{
+                        backgroundColor: themeColors.cardBg,
+                        borderColor: themeColors.subtleBorder,
+                        color: themeColors.accentText,
+                      }}
+                    >
+                      <MapPin className="w-5 h-5 stroke-[1.35]" />
                     </div>
                     <div>
-                      <h4 className="font-serif text-base font-bold text-slate-900 leading-tight">
+                      <h4
+                        className="text-base font-bold leading-tight"
+                        style={{ color: themeColors.heading, fontFamily: themeColors.fontHeading }}
+                      >
                         {reception.name}
                       </h4>
-                      <p className="text-base text-slate-400 mt-1 leading-relaxed">
+                      <p className="text-base mt-1 leading-relaxed" style={{ color: themeColors.body }}>
                         {reception.address}
                       </p>
                     </div>
@@ -1760,15 +2118,30 @@ export function RSVPForm({ rsvpDeadline: propRsvpDeadline }: { rsvpDeadline?: st
 
 
         {showMultipleMatchesModal && (
-          <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/65 backdrop-blur-sm flex items-center justify-center p-4">
+          <div
+            className="fixed inset-0 z-50 overflow-y-auto backdrop-blur-sm flex items-center justify-center p-4"
+            style={{ backgroundColor: themeColors.backdrop }}
+          >
             <motion.div
               initial={{ opacity: 0, y: 15, scale: 0.98 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 15, scale: 0.98 }}
-              className="bg-white max-w-lg w-full rounded-2xl shadow-2xl p-8 flex flex-col items-center text-center"
+              className="max-w-lg w-full shadow-2xl p-8 flex flex-col items-center text-center border"
+              style={{
+                backgroundColor: themeColors.cardBg,
+                borderColor: themeColors.subtleBorder,
+                borderRadius: siteRadius,
+              }}
             >
-              <h3 className="text-2xl font-bold text-slate-950 mb-3">Multiple Matches Found</h3>
-              <p className="text-slate-500 mb-8 leading-relaxed">Please select the correct guest:</p>
+              <h3
+                className="text-2xl font-bold mb-3"
+                style={{ color: themeColors.heading, fontFamily: themeColors.fontHeading }}
+              >
+                Multiple Matches Found
+              </h3>
+              <p className="mb-8 leading-relaxed" style={{ color: themeColors.body }}>
+                Please select the correct guest:
+              </p>
 
               <div className="w-full space-y-3 mb-8">
                 {matchingGuests.map((guest, index) => {
@@ -1778,12 +2151,25 @@ export function RSVPForm({ rsvpDeadline: propRsvpDeadline }: { rsvpDeadline?: st
                     <button
                       key={index}
                       onClick={() => loadGuestParty(guest)}
-                      className="w-full p-4 border border-slate-200 rounded-xl hover:border-slate-900 bg-white transition-all text-left flex justify-between items-center"
+                      className="w-full p-4 border transition-all text-left flex justify-between items-center cursor-pointer hover:opacity-90"
+                      style={{
+                        backgroundColor: themeColors.softSurfaceAlt,
+                        borderColor: themeColors.subtleBorder,
+                        borderRadius: innerRadius,
+                      }}
                     >
                       <div className="flex flex-col">
-                        <span className="text-sm font-semibold text-slate-900 uppercase tracking-wider">{guest}</span>
+                        <span
+                          className="text-sm font-semibold uppercase tracking-wider"
+                          style={{ color: themeColors.heading }}
+                        >
+                          {guest}
+                        </span>
                         {groupName && (
-                          <span className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-1">
+                          <span
+                            className="text-[10px] font-bold uppercase tracking-widest mt-1"
+                            style={{ color: themeColors.muted }}
+                          >
                             Group: {groupName}
                           </span>
                         )}
@@ -1802,14 +2188,23 @@ export function RSVPForm({ rsvpDeadline: propRsvpDeadline }: { rsvpDeadline?: st
               </div>
 
               {!settings?.requireGuestListMatch && (
-                <div className="w-full mb-8 pt-4 border-t border-slate-100">
-                   <p className="text-xs text-slate-400 mb-4 tracking-wide uppercase font-bold">None of these match you?</p>
+                <div
+                  className="w-full mb-8 pt-4 border-t"
+                  style={{ borderColor: themeColors.subtleBorder }}
+                >
+                   <p
+                     className="text-xs mb-4 tracking-wide uppercase font-bold"
+                     style={{ color: themeColors.muted }}
+                   >
+                     None of these match you?
+                   </p>
                    <button
                     onClick={() => {
                       setShowMultipleMatchesModal(false);
                       loadGuestParty(searchName.trim());
                     }}
-                    className="w-full p-4 border border-slate-900 bg-slate-950 !text-white rounded-xl hover:bg-black transition-all text-sm font-bold uppercase tracking-widest"
+                    style={getCustomButtonStyle()}
+                    className="w-full p-4 hover:opacity-90 transition-all text-sm font-bold uppercase tracking-widest cursor-pointer"
                   >
                     RSVP using "{searchName.trim()}"
                   </button>
@@ -1818,7 +2213,8 @@ export function RSVPForm({ rsvpDeadline: propRsvpDeadline }: { rsvpDeadline?: st
 
               <button
                 onClick={() => setShowMultipleMatchesModal(false)}
-                className="text-slate-400 hover:text-slate-900 font-bold text-xs uppercase"
+                className="font-bold text-xs uppercase cursor-pointer transition-opacity hover:opacity-70"
+                style={{ color: themeColors.muted }}
               >
                 Close
               </button>
@@ -1827,25 +2223,50 @@ export function RSVPForm({ rsvpDeadline: propRsvpDeadline }: { rsvpDeadline?: st
         )}
 
         {showErrorModal && (
-          <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/65 backdrop-blur-sm flex items-center justify-center p-4">
+          <div
+            className="fixed inset-0 z-50 overflow-y-auto backdrop-blur-sm flex items-center justify-center p-4"
+            style={{ backgroundColor: themeColors.backdrop }}
+          >
             <motion.div
               initial={{ opacity: 0, y: 15, scale: 0.98 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 15, scale: 0.98 }}
-              className="bg-white max-w-lg w-full rounded-2xl shadow-2xl p-8 flex flex-col items-center text-center"
+              className="max-w-lg w-full shadow-2xl p-8 flex flex-col items-center text-center border"
+              style={{
+                backgroundColor: themeColors.cardBg,
+                borderColor: themeColors.subtleBorder,
+                borderRadius: siteRadius,
+              }}
             >
               <div className="w-16 h-16 rounded-full bg-red-50 flex items-center justify-center mb-6">
                 <X className="w-8 h-8 text-red-500" />
               </div>
 
-              <h3 className="text-2xl font-bold text-slate-950 mb-3">Name Not Found</h3>
-              <p className="text-slate-500 mb-8 leading-relaxed max-w-sm">
+              <h3
+                className="text-2xl font-bold mb-3"
+                style={{ color: themeColors.heading, fontFamily: themeColors.fontHeading }}
+              >
+                Name Not Found
+              </h3>
+              <p className="mb-8 leading-relaxed max-w-sm" style={{ color: themeColors.body }}>
                 We couldn't find an invitation matching that name. Please check the spelling and try again.
               </p>
 
-              <div className="w-full bg-slate-50 border border-slate-100 rounded-xl p-6 mb-8 text-left">
-                <h4 className="text-xs font-bold uppercase tracking-widest text-slate-400 mb-2">NOT ON THE LIST?</h4>
-                <p className="text-sm text-slate-600">
+              <div
+                className="w-full border p-6 mb-8 text-left"
+                style={{
+                  backgroundColor: themeColors.softSurface,
+                  borderColor: themeColors.subtleBorder,
+                  borderRadius: innerRadius,
+                }}
+              >
+                <h4
+                  className="text-xs font-bold uppercase tracking-widest mb-2"
+                  style={{ color: themeColors.muted }}
+                >
+                  NOT ON THE LIST?
+                </h4>
+                <p className="text-sm" style={{ color: themeColors.body }}>
                   If you believe this is an error or would like to be added to the guest list, please contact the event organizer directly.
                 </p>
               </div>
@@ -1853,7 +2274,7 @@ export function RSVPForm({ rsvpDeadline: propRsvpDeadline }: { rsvpDeadline?: st
               <button
                 onClick={() => setShowErrorModal(false)}
                 style={getErrorModalButtonStyle()}
-                className="w-full font-bold py-4 rounded-xl hover:opacity-90 transition-opacity"
+                className="w-full font-bold py-4 hover:opacity-90 transition-opacity cursor-pointer"
               >
                 TRY AGAIN
               </button>
