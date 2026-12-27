@@ -1,7 +1,5 @@
 import express from "express";
 import path from "path";
-import { fileURLToPath } from "url";
-import { createServer as createViteServer } from "vite";
 import fs from "fs";
 import admin from "firebase-admin";
 import { initializeApp, getApps, getApp, applicationDefault } from "firebase-admin/app";
@@ -28,9 +26,6 @@ import {
   rejectLegacyOrder,
   submitGuestRsvpAtomic,
 } from "./server/capacitySecurity";
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
 
 // Initialize Firebase Admin with credentials from the environment
 const firebaseConfigPath = path.join(process.cwd(), "firebase-applet-config.json");
@@ -187,7 +182,7 @@ async function fetchSettingsFromFirestore(cleanId: string): Promise<any> {
 
 async function startServer() {
   const app = express();
-  const PORT = 3000;
+  const PORT = Number(process.env.PORT) || 3000;
   let viteInstance: any = null;
 
   // Security Headers
@@ -1150,12 +1145,17 @@ Return only the refined rewritten text with no surrounding conversational commen
     return res.status(200).set({ "Content-Type": "text/html" }).end(template);
   });
 
+  app.all("/api/*", (req, res) => {
+    res.status(404).json({ error: "API route not found", code: "NOT_FOUND" });
+  });
+
   if (process.env.NODE_ENV !== "production") {
+    const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
         host: '0.0.0.0',
-        port: 3000,
+        port: PORT,
         hmr: process.env.DISABLE_HMR !== 'true'
       },
       appType: "spa",

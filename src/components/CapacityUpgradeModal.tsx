@@ -69,19 +69,29 @@ export function CapacityUpgradeModal({
       const res = await fetch(`/api/capacity/status/${encodeURIComponent(weddingId)}`, {
         headers: { Authorization: `Bearer ${idToken}` },
       });
-      const data = await res.json().catch(() => ({}));
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        throw new Error(
+          'The capacity verification service could not be reached on this host. Please try refreshing or contact support.'
+        );
+      }
+      const data = await res.json().catch(() => null);
       if (!res.ok) {
-        throw new Error(data.error || 'Unable to load verified capacity options.');
+        throw new Error(data?.error || 'Unable to load verified capacity options.');
+      }
+      if (!data || !Array.isArray(data.packages)) {
+        throw new Error('Received an incomplete capacity response from the server. Please try again.');
       }
       setStatus(data);
       // Reset selection to first eligible package if current selection is ineligible
       setSelectedPkgId((prev) => {
-        const stillOk = (data.packages || []).some((p: PricedCapacityPackage) => p.id === prev && p.eligible);
+        const stillOk = data.packages.some((p: PricedCapacityPackage) => p.id === prev && p.eligible);
         if (stillOk) return prev;
-        const firstEligible = (data.packages || []).find((p: PricedCapacityPackage) => p.eligible);
+        const firstEligible = data.packages.find((p: PricedCapacityPackage) => p.eligible);
         return firstEligible ? firstEligible.id : null;
       });
     } catch (err: any) {
+      setStatus(null);
       setError(err.message || 'Unable to load capacity options.');
     } finally {
       setLoading(false);
@@ -101,7 +111,7 @@ export function CapacityUpgradeModal({
     }
   }, [isOpen, weddingId, loadStatus]);
 
-  const selectedPackage = status?.packages.find((p) => p.id === selectedPkgId) || null;
+  const selectedPackage = status?.packages?.find((p) => p.id === selectedPkgId) || null;
 
   const submitOrder = async (paymentMethod: 'gcash' | 'messenger') => {
     if (!status || !selectedPackage || !auth.currentUser) return;
@@ -143,6 +153,10 @@ export function CapacityUpgradeModal({
         body: JSON.stringify(payload),
       });
 
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        throw new Error('Capacity order service is unreachable right now. Please try again later.');
+      }
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         throw new Error(data.error || 'Could not submit capacity package order.');
@@ -197,6 +211,10 @@ export function CapacityUpgradeModal({
         method: 'POST',
         headers: { Authorization: `Bearer ${idToken}` },
       });
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        throw new Error('Unable to reach order cancellation endpoint.');
+      }
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         throw new Error(data.error || 'Failed to cancel pending order.');
@@ -260,9 +278,20 @@ export function CapacityUpgradeModal({
               ) : (
                 <>
                   {error && (
-                    <div className="p-3.5 bg-red-50 border border-red-200 rounded-sm flex items-start gap-2.5 text-xs text-red-800">
-                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />
-                      <span>{error}</span>
+                    <div className="p-3.5 bg-red-50 border border-red-200 rounded-sm flex items-start justify-between gap-3 text-xs text-red-800">
+                      <div className="flex items-start gap-2.5">
+                        <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />
+                        <span>{error}</span>
+                      </div>
+                      {!status && (
+                        <button
+                          type="button"
+                          onClick={loadStatus}
+                          className="shrink-0 font-mono text-[10px] uppercase tracking-wider font-semibold text-[#C55221] hover:underline cursor-pointer"
+                        >
+                          Retry
+                        </button>
+                      )}
                     </div>
                   )}
 
@@ -346,7 +375,7 @@ export function CapacityUpgradeModal({
                           </span>
                         </div>
                         <div className="grid grid-cols-2 gap-3">
-                          {status.packages.map((pkg) => {
+                          {(status.packages || []).map((pkg) => {
                             const isSelected = selectedPkgId === pkg.id && pkg.eligible;
                             return (
                               <button
