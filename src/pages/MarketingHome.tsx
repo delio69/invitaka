@@ -32,7 +32,7 @@ export function MarketingHome() {
   useEffect(() => {
     const intervalId = window.setInterval(() => {
       setHeadlineIndex((prev) => (prev + 1) % WEEKLY_HEADLINES.length);
-    }, 10000);
+    }, 11000);
     return () => window.clearInterval(intervalId);
   }, []);
 
@@ -408,65 +408,65 @@ export function MarketingHome() {
       </AnimatePresence>
 
       {/* Hero Section — Screen 1 */}
-      <section className="relative min-h-[100svh] flex flex-col justify-between pt-20 editorial-grid-bg border-b border-[#D6D0C4]">
-        <div className="flex-1 flex items-center justify-center px-6 py-12">
+      <section className="relative min-h-[100svh] flex flex-col justify-between pt-16 editorial-grid-bg border-b border-[#D6D0C4]">
+        <div className="flex-1 flex items-center justify-center px-6 py-8 md:py-12">
           <div className="max-w-6xl mx-auto w-full">
-          <div className="max-w-3xl mx-auto text-center">
-            <div className="min-h-[210px] sm:min-h-[225px] md:min-h-[260px] flex flex-col justify-center mb-4">
-              <AnimatePresence mode="wait">
-                <motion.div
-                  key={headlineIndex}
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 1.1, ease: 'easeInOut' }}
-                >
-                  <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-[#C55221] font-semibold mb-4">
-                    {currentHeroCopy.eyebrow}
-                  </p>
-                  <h1
-                    className="font-display-impeccable font-bold text-[#1A1715] leading-[1.04] tracking-tight mb-6"
-                    style={{ fontSize: 'clamp(2.5rem, 5.2vw, 4.5rem)' }}
+            <div className="max-w-5xl mx-auto text-center">
+              <div className="min-h-[250px] sm:min-h-[280px] md:min-h-[330px] flex flex-col justify-center mb-6">
+                <AnimatePresence mode="wait">
+                  <motion.div
+                    key={headlineIndex}
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 1.6, ease: 'easeInOut' }}
                   >
-                    {currentHeroCopy.headline}
-                  </h1>
-                  <p className="text-base md:text-lg text-[#524C44] max-w-xl mx-auto leading-relaxed mb-4">
-                    {currentHeroCopy.description}
-                  </p>
-                </motion.div>
-              </AnimatePresence>
-            </div>
+                    <p className="font-mono text-xs md:text-sm uppercase tracking-[0.22em] text-[#C55221] font-semibold mb-5">
+                      {currentHeroCopy.eyebrow}
+                    </p>
+                    <h1
+                      className="font-display-impeccable font-bold text-[#1A1715] leading-[0.98] tracking-tight mb-6 mx-auto"
+                      style={{ fontSize: 'clamp(2.85rem, 6.2vw, 5.75rem)' }}
+                    >
+                      {currentHeroCopy.headline}
+                    </h1>
+                    <p className="text-lg sm:text-xl md:text-2xl text-[#524C44] max-w-3xl mx-auto leading-relaxed">
+                      {currentHeroCopy.description}
+                    </p>
+                  </motion.div>
+                </AnimatePresence>
+              </div>
 
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-3 mb-8">
-              <Link
-                to="/login"
-                className="inline-flex items-center justify-center gap-2 bg-[#C55221] hover:bg-[#9F3E16] text-white font-mono text-xs uppercase tracking-wider font-semibold px-7 py-3.5 rounded-sm transition-colors whitespace-nowrap"
-              >
-                <span>Start Free Invitation</span>
-                <ArrowRight className="w-4 h-4" />
-              </Link>
-              <Link
-                to={getFeaturedLink(currentHeroSite?.slug || currentHeroSite?.id || featuredSampleId)}
-                className="inline-flex items-center justify-center gap-2 bg-[#FFFEFB] hover:bg-[#EFECE5] text-[#1A1715] border border-[#D6D0C4] font-mono text-xs uppercase tracking-wider font-semibold px-6 py-3.5 rounded-sm transition-colors whitespace-nowrap"
-              >
-                <span>Preview Live Demo</span>
-              </Link>
-            </div>
+              <div className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-8">
+                <Link
+                  to="/login"
+                  className="inline-flex items-center justify-center gap-2.5 bg-[#C55221] hover:bg-[#9F3E16] text-white font-mono text-xs sm:text-sm uppercase tracking-wider font-semibold px-9 py-4 rounded-sm transition-colors whitespace-nowrap shrink-0"
+                >
+                  <span>Start Free Invitation</span>
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
+                <Link
+                  to={getFeaturedLink(currentHeroSite?.slug || currentHeroSite?.id || featuredSampleId)}
+                  className="inline-flex items-center justify-center gap-2.5 bg-[#FFFEFB] hover:bg-[#EFECE5] text-[#1A1715] border border-[#D6D0C4] font-mono text-xs sm:text-sm uppercase tracking-wider font-semibold px-8 py-4 rounded-sm transition-colors whitespace-nowrap shrink-0"
+                >
+                  <span>Preview Live Demo</span>
+                </Link>
+              </div>
 
-            <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs font-mono text-[#524C44]">
-              <span>No credit card required</span>
-              <span aria-hidden="true">·</span>
-              <span>Free plan included</span>
-              <span aria-hidden="true">·</span>
-              <span>12 curated palettes</span>
+              <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-xs sm:text-sm font-mono text-[#524C44]">
+                <span>No credit card required</span>
+                <span aria-hidden="true">·</span>
+                <span>Free plan included</span>
+                <span aria-hidden="true">·</span>
+                <span>12 curated palettes</span>
+              </div>
             </div>
-          </div>
           </div>
         </div>
 
         {/* Capability Strip docked to bottom of Hero screen */}
-        <div className="w-full py-6 px-6 bg-[#EFECE5] border-t border-[#D6D0C4]">
-          <div className="max-w-6xl mx-auto grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+        <div className="w-full py-6 md:py-7 px-6 bg-[#EFECE5] border-t border-[#D6D0C4]">
+          <div className="max-w-6xl mx-auto grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 md:gap-6">
             {[
               'Real-Time RSVPs',
               '12 Curated Palettes',
@@ -476,10 +476,10 @@ export function MarketingHome() {
               'Excel & Word Export'
             ].map((feature, idx) => (
               <div key={feature} className="flex items-center gap-2.5">
-                <span className="font-mono text-[11px] font-semibold text-[#C55221] tabular-nums">
+                <span className="font-mono text-xs font-semibold text-[#C55221] tabular-nums">
                   0{idx + 1}
                 </span>
-                <span className="text-xs font-semibold text-[#1A1715] tracking-tight">{feature}</span>
+                <span className="text-xs sm:text-[13px] font-semibold text-[#1A1715] tracking-tight">{feature}</span>
               </div>
             ))}
           </div>

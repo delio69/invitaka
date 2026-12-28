@@ -1507,8 +1507,9 @@ export function WebsiteSettings() {
   const [price100Guests, setPrice100Guests] = useState<number>(500);
   const [weddingCapacityDoc, setWeddingCapacityDoc] = useState<any>(null);
   const [filterStatus, setFilterStatus] = useState<'all' | 'yes' | 'no' | 'N/A' | 'Invalid'>('all');
-  const [sortField, setSortField] = useState<'id' | 'name' | 'attendance' | 'group' | 'createdAt'>('name');
+  const [sortField, setSortField] = useState<'id' | 'name' | 'attendance' | 'group' | 'createdAt' | 'tableNo'>('name');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
+  const [openTableMenu, setOpenTableMenu] = useState<{ guestId: string; top: number; left: number; openUpward: boolean } | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [settings, setSettings] = useState<any>(DEFAULT_SETTINGS);
 
@@ -3064,6 +3065,7 @@ const setCustomPages = React.useCallback((updater: (prev: any[]) => any[]) => {
     const fieldsToUpdate: any = {
       name: mainGuest.name,
       group: mainGuest.group || '',
+      tableNo: mainGuest.tableNo || '',
       placement: mainGuest.placement || '',
       isVip: mainGuest.isVip || false,
     };
@@ -3618,6 +3620,12 @@ const setCustomPages = React.useCallback((updater: (prev: any[]) => any[]) => {
       const gA = mainA.group || '';
       const gB = mainB.group || '';
       comp = gA.localeCompare(gB);
+    } else if (sortField === 'tableNo') {
+      const tA = mainA.tableNo || mainA.placement || '';
+      const tB = mainB.tableNo || mainB.placement || '';
+      if (!tA && tB) comp = 1;
+      else if (tA && !tB) comp = -1;
+      else comp = formatTableLabel(tA).localeCompare(formatTableLabel(tB), undefined, { numeric: true });
     } else if (sortField === 'createdAt') {
       comp = getCreatedTime(mainA) - getCreatedTime(mainB);
     }
@@ -3644,35 +3652,83 @@ const setCustomPages = React.useCallback((updater: (prev: any[]) => any[]) => {
   const flattenedGuestList = resultingFlattenedGuests;
   const filteredRsvps = flattenedGuestList;
 
-  const availableTables = useMemo(() => {
-    const configs = settings?.tableConfigs || {};
-    const keys = new Set<string>();
-    Object.keys(configs).forEach(k => keys.add(k));
-    rsvps.forEach(r => {
-      if (r.tableNo) keys.add(r.tableNo);
-      if (r.placement) keys.add(r.placement);
-    });
-    return Array.from(keys).sort((a, b) => {
-      const aIsVip = a.startsWith('vip_');
-      const bIsVip = b.startsWith('vip_');
-      if (aIsVip && !bIsVip) return -1;
-      if (!aIsVip && bIsVip) return 1;
-      return a.localeCompare(b, undefined, { numeric: true });
-    });
-  }, [settings?.tableConfigs, rsvps]);
+  const normalizeTableKey = (rawTable?: string, isVip?: boolean): string => {
+    const clean = (rawTable || '').trim();
+    if (!clean) return '';
+    if (clean.startsWith('vip_') || clean.startsWith('reg_')) return clean;
+    return isVip ? `vip_${clean}` : `reg_${clean}`;
+  };
 
   const formatTableLabel = (key: string) => {
     if (!key) return "Unassigned";
-    if (key.startsWith("vip_")) return `👑 VIP: ${key.substring(4)}`;
+    if (key.startsWith("vip_")) return `VIP Table ${key.substring(4)}`;
     if (key.startsWith("reg_")) return `Table ${key.substring(4)}`;
     if (/^\d+$/.test(key)) return `Table ${key}`;
     return key;
   };
 
+  const tableSeatStats = useMemo(() => {
+    const configs = settings?.tableConfigs || {};
+    const statsMap: Record<string, { seated: number; capacity: number; isVip: boolean; isFull: boolean }> = {};
+
+    Object.entries(configs).forEach(([rawKey, val]: [string, any]) => {
+      const normKey = normalizeTableKey(rawKey, val?.isVip);
+      if (!normKey) return;
+      statsMap[normKey] = {
+        seated: 0,
+        capacity: Number(val?.capacity) > 0 ? Number(val.capacity) : 8,
+        isVip: normKey.startsWith('vip_') || Boolean(val?.isVip),
+        isFull: false,
+      };
+    });
+
+    rsvps.forEach((r) => {
+      const raw = r.tableNo || r.placement || '';
+      const normKey = normalizeTableKey(raw, r.isVip);
+      if (!normKey) return;
+      if (!statsMap[normKey]) {
+        statsMap[normKey] = {
+          seated: 0,
+          capacity: 8,
+          isVip: normKey.startsWith('vip_'),
+          isFull: false,
+        };
+      }
+      statsMap[normKey].seated += 1;
+    });
+
+    Object.values(statsMap).forEach((entry) => {
+      entry.isFull = entry.seated >= entry.capacity;
+    });
+
+    return statsMap;
+  }, [settings?.tableConfigs, rsvps]);
+
+  const availableTables = useMemo(() => {
+    return Object.keys(tableSeatStats).sort((a, b) => {
+      const aIsVip = a.startsWith('vip_');
+      const bIsVip = b.startsWith('vip_');
+      if (aIsVip && !bIsVip) return -1;
+      if (!aIsVip && bIsVip) return 1;
+      return formatTableLabel(a).localeCompare(formatTableLabel(b), undefined, { numeric: true });
+    });
+  }, [tableSeatStats]);
+
   const handleAssignTableInline = async (guestId: string, newTableKey: string) => {
     try {
-      const docRef = doc(db, 'rsvps', guestId);
       const cleanKey = newTableKey.trim();
+      const targetGuest = rsvps.find(r => r.id === guestId);
+      const currentNormKey = normalizeTableKey(targetGuest?.tableNo || targetGuest?.placement, targetGuest?.isVip);
+
+      if (cleanKey && cleanKey !== currentNormKey) {
+        const stats = tableSeatStats[cleanKey];
+        if (stats && stats.seated >= stats.capacity) {
+          showError(`${formatTableLabel(cleanKey)} is full (${stats.seated}/${stats.capacity} seats). Unseat a guest or increase seat capacity first.`);
+          return;
+        }
+      }
+
+      const docRef = doc(db, 'rsvps', guestId);
       const updateData: any = {
         tableNo: cleanKey || deleteField(),
         placement: cleanKey || deleteField(),
@@ -3688,6 +3744,7 @@ const setCustomPages = React.useCallback((updater: (prev: any[]) => any[]) => {
         placement: cleanKey || undefined,
         ...(cleanKey.startsWith('vip_') ? { isVip: true } : {})
       } : r));
+      setOpenTableMenu(null);
     } catch (err) {
       console.error("Error assigning table inline:", err);
     }
@@ -4459,7 +4516,28 @@ const setCustomPages = React.useCallback((updater: (prev: any[]) => any[]) => {
                             </div>
                           </th>
 
-                          <th className="p-3 px-4 min-w-[140px]">Table Seating</th>
+                          <th 
+                            onClick={() => {
+                              if (sortField === 'tableNo') {
+                                setSortDirection(prev => prev === 'asc' ? 'desc' : 'asc');
+                              } else {
+                                setSortField('tableNo');
+                                setSortDirection('asc');
+                              }
+                            }}
+                            className="p-3 px-4 min-w-[165px] cursor-pointer hover:bg-[#EFECE5] hover:text-neutral-900 transition-all select-none group"
+                          >
+                            <div className="flex items-center gap-1.5">
+                              <span>Table Seating</span>
+                              <span className="shrink-0">
+                                {sortField === 'tableNo' ? (
+                                  sortDirection === 'asc' ? <ArrowUp size={11} className="text-[#C55221]" /> : <ArrowDown size={11} className="text-[#C55221]" />
+                                ) : (
+                                  <ChevronUp size={11} className="text-neutral-300 opacity-0 group-hover:opacity-100 transition-opacity" />
+                                )}
+                              </span>
+                            </div>
+                          </th>
                           <th className="p-3 px-4 min-w-[130px]">Seat Status</th>
 
                           <th 
@@ -4701,43 +4779,169 @@ const setCustomPages = React.useCallback((updater: (prev: any[]) => any[]) => {
                               
 
                                {/* 4. TABLE SEATING */}
-                              <td className="p-3 px-4">
-                                {editingGuestId === rsvp.id ? (
-                                  <select 
-                                    value={rsvp.tableNo || rsvp.placement || ''}
-                                    onChange={(e) => {
-                                      const val = e.target.value;
-                                      setRsvps(prev => prev.map(r => r.id === rsvp.id ? { ...r, tableNo: val, placement: val } : r));
-                                    }}
-                                    className="bg-[#FFFEFB] border border-[#D6D0C4] rounded-lg px-2.5 py-1 text-xs text-[#1A1715] focus:border-[#C55221] outline-none w-full max-w-[140px]"
-                                  >
-                                    <option value="">Unassigned</option>
-                                    {availableTables.map(tKey => (
-                                      <option key={tKey} value={tKey}>
-                                        {formatTableLabel(tKey)}
-                                      </option>
-                                    ))}
-                                  </select>
-                                ) : (
-                                  <select
-                                    value={rsvp.tableNo || rsvp.placement || ''}
-                                    onChange={(e) => handleAssignTableInline(rsvp.id, e.target.value)}
-                                    className={`text-[10px] font-bold rounded-lg px-2.5 py-1 border transition-colors cursor-pointer outline-none max-w-[140px] truncate ${
-                                      rsvp.tableNo || rsvp.placement
-                                        ? (rsvp.tableNo?.startsWith('vip_') || rsvp.isVip)
-                                          ? 'bg-[#C55221] text-white border-[#C55221] hover:bg-[#9F3E16]'
-                                          : 'bg-[#EFECE5] text-[#1A1715] border-neutral-300 hover:bg-neutral-200'
-                                        : 'bg-[#F8F6F1] text-[#524C44]/75 border-[#D6D0C4] hover:bg-[#EFECE5]'
-                                    }`}
-                                  >
-                                    <option value="">Unassigned</option>
-                                    {availableTables.map(tKey => (
-                                      <option key={tKey} value={tKey}>
-                                        {formatTableLabel(tKey)}
-                                      </option>
-                                    ))}
-                                  </select>
-                                )}
+                              <td className="p-3 px-4 relative">
+                                {(() => {
+                                  const rawAssigned = rsvp.tableNo || rsvp.placement || '';
+                                  const assignedKey = normalizeTableKey(rawAssigned, rsvp.isVip);
+                                  const assignedStats = assignedKey ? tableSeatStats[assignedKey] : null;
+                                  const isVipAssigned = assignedKey ? (assignedKey.startsWith('vip_') || Boolean(assignedStats?.isVip)) : false;
+                                  const isDeclined = rsvp.attendance === 'no';
+                                  const isMenuOpen = openTableMenu?.guestId === rsvp.id;
+
+                                  return (
+                                    <div className="relative inline-block">
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          if (isMenuOpen) {
+                                            setOpenTableMenu(null);
+                                            return;
+                                          }
+                                          const rect = e.currentTarget.getBoundingClientRect();
+                                          const spaceBelow = window.innerHeight - rect.bottom;
+                                          const openUpward = spaceBelow < 260 && rect.top > 260;
+                                          setOpenTableMenu({
+                                            guestId: rsvp.id,
+                                            top: openUpward ? rect.top - 6 : rect.bottom + 6,
+                                            left: Math.max(12, Math.min(rect.left, window.innerWidth - 268)),
+                                            openUpward,
+                                          });
+                                        }}
+                                        className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[10px] font-bold tracking-wider border transition-colors cursor-pointer whitespace-nowrap ${
+                                          assignedKey
+                                            ? isVipAssigned
+                                              ? 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100/80'
+                                              : 'bg-[#F8F6F1] text-[#1A1715] border-[#D6D0C4] hover:bg-[#EFECE5] hover:border-[#C55221]/50'
+                                            : isDeclined
+                                            ? 'bg-transparent text-[#524C44]/50 border-transparent hover:border-[#D6D0C4] hover:text-[#524C44]'
+                                            : 'bg-[#FFFEFB] text-[#524C44] border-dashed border-[#D6D0C4] hover:border-[#C55221] hover:text-[#C55221]'
+                                        }`}
+                                        title={assignedKey ? `${formatTableLabel(assignedKey)} (${assignedStats ? `${assignedStats.seated}/${assignedStats.capacity} seats` : 'Assigned'})` : 'Assign guest to a table'}
+                                      >
+                                        {assignedKey ? (
+                                          <>
+                                            {isVipAssigned ? (
+                                              <Crown size={11} className="text-amber-600 shrink-0" />
+                                            ) : (
+                                              <MapPin size={11} className="text-[#C55221] shrink-0" />
+                                            )}
+                                            <span className="uppercase">{formatTableLabel(assignedKey)}</span>
+                                            {assignedStats && (
+                                              <span className="font-mono text-[9px] opacity-75 tabular-nums">
+                                                ({assignedStats.seated}/{assignedStats.capacity})
+                                              </span>
+                                            )}
+                                          </>
+                                        ) : isDeclined ? (
+                                          <span className="font-mono text-[10px]">—</span>
+                                        ) : (
+                                          <>
+                                            <Plus size={10} className="shrink-0" />
+                                            <span className="uppercase">Assign Table</span>
+                                          </>
+                                        )}
+                                        <ChevronDown size={11} className={`opacity-60 shrink-0 transition-transform ${isMenuOpen ? 'rotate-180' : ''}`} />
+                                      </button>
+
+                                      {isMenuOpen && openTableMenu && (
+                                        <>
+                                          <div
+                                            className="fixed inset-0 z-[115] bg-transparent"
+                                            onClick={() => setOpenTableMenu(null)}
+                                          />
+                                          <div
+                                            style={
+                                              openTableMenu.openUpward
+                                                ? { bottom: window.innerHeight - openTableMenu.top, left: openTableMenu.left }
+                                                : { top: openTableMenu.top, left: openTableMenu.left }
+                                            }
+                                            className="fixed w-64 bg-[#FFFEFB] border border-[#D6D0C4] rounded-sm shadow-xl py-1.5 z-[120] max-h-64 overflow-y-auto"
+                                          >
+                                            <div className="px-3 py-1.5 border-b border-[#D6D0C4]/60 flex items-center justify-between">
+                                              <span className="font-mono text-[9px] font-bold uppercase tracking-[0.14em] text-[#524C44]">
+                                                Select Table
+                                              </span>
+                                              {assignedKey && (
+                                                <button
+                                                  type="button"
+                                                  onClick={() => {
+                                                    if (editingGuestId === rsvp.id) {
+                                                      setRsvps(prev => prev.map(r => r.id === rsvp.id ? { ...r, tableNo: '', placement: '' } : r));
+                                                      setOpenTableMenu(null);
+                                                    } else {
+                                                      handleAssignTableInline(rsvp.id, '');
+                                                    }
+                                                  }}
+                                                  className="font-mono text-[9px] font-bold uppercase text-[#C55221] hover:underline border-none bg-transparent cursor-pointer"
+                                                >
+                                                  Unassign
+                                                </button>
+                                              )}
+                                            </div>
+
+                                            {availableTables.length === 0 ? (
+                                              <div className="px-3 py-3 text-[11px] text-[#524C44] italic">
+                                                No tables configured yet. Add tables in Table Seating.
+                                              </div>
+                                            ) : (
+                                              availableTables.map((tKey) => {
+                                                const stats = tableSeatStats[tKey];
+                                                const isCurrent = assignedKey === tKey;
+                                                const isFullForGuest = Boolean(stats && stats.isFull && !isCurrent);
+                                                const isVipOption = tKey.startsWith('vip_') || Boolean(stats?.isVip);
+
+                                                return (
+                                                  <button
+                                                    key={tKey}
+                                                    type="button"
+                                                    disabled={isFullForGuest}
+                                                    onClick={() => {
+                                                      if (editingGuestId === rsvp.id) {
+                                                        setRsvps(prev => prev.map(r => r.id === rsvp.id ? {
+                                                          ...r,
+                                                          tableNo: tKey,
+                                                          placement: tKey,
+                                                          ...(tKey.startsWith('vip_') ? { isVip: true } : {})
+                                                        } : r));
+                                                        setOpenTableMenu(null);
+                                                      } else {
+                                                        handleAssignTableInline(rsvp.id, tKey);
+                                                      }
+                                                    }}
+                                                    className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between gap-2 border-none transition-colors ${
+                                                      isFullForGuest
+                                                        ? 'bg-transparent text-[#524C44]/45 cursor-not-allowed'
+                                                        : isCurrent
+                                                        ? 'bg-[#C55221]/10 text-[#C55221] font-bold cursor-pointer'
+                                                        : 'bg-transparent text-[#1A1715] hover:bg-[#F8F6F1] cursor-pointer'
+                                                    }`}
+                                                  >
+                                                    <span className="flex items-center gap-2 min-w-0">
+                                                      {isVipOption ? (
+                                                        <Crown size={12} className={isFullForGuest ? 'text-amber-600/40 shrink-0' : 'text-amber-600 shrink-0'} />
+                                                      ) : (
+                                                        <MapPin size={12} className={isFullForGuest ? 'text-[#524C44]/40 shrink-0' : 'text-[#C55221] shrink-0'} />
+                                                      )}
+                                                      <span className="truncate font-semibold">{formatTableLabel(tKey)}</span>
+                                                      {isCurrent && <Check size={12} className="text-[#C55221] shrink-0" />}
+                                                    </span>
+                                                    <span className={`font-mono text-[10px] tabular-nums shrink-0 ${
+                                                      isFullForGuest
+                                                        ? 'text-red-600 font-bold uppercase'
+                                                        : 'text-[#524C44]'
+                                                    }`}>
+                                                      {stats ? (isFullForGuest ? `Full (${stats.seated}/${stats.capacity})` : `${stats.seated}/${stats.capacity}`) : ''}
+                                                    </span>
+                                                  </button>
+                                                );
+                                              })
+                                            )}
+                                          </div>
+                                        </>
+                                      )}
+                                    </div>
+                                  );
+                                })()}
                               </td>
 
                               {/* 5. SEAT FINDER CHECK-IN STATUS */}
@@ -5008,6 +5212,23 @@ const setCustomPages = React.useCallback((updater: (prev: any[]) => any[]) => {
                                     {isPresent ? <CheckCircle2 size={11} /> : <Clock size={11} />}
                                     <span>Seat Status: {isPresent ? 'Present' : 'Pending'}</span>
                                   </button>
+                                );
+                              })()}
+                              {(() => {
+                                const assignedKey = normalizeTableKey(rsvp.tableNo || rsvp.placement, rsvp.isVip);
+                                const assignedStats = assignedKey ? tableSeatStats[assignedKey] : null;
+                                const isVipTable = assignedKey ? (assignedKey.startsWith('vip_') || Boolean(assignedStats?.isVip)) : false;
+                                return (
+                                  <span className={`rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wider border inline-flex items-center gap-1 ${
+                                    assignedKey
+                                      ? isVipTable
+                                        ? 'border-amber-300 text-amber-800 bg-amber-50'
+                                        : 'border-[#D6D0C4] text-[#1A1715] bg-[#F8F6F1]'
+                                      : 'border-dashed border-[#D6D0C4] text-[#524C44] bg-[#FFFEFB]'
+                                  }`}>
+                                    {isVipTable ? <Crown size={11} className="text-amber-600" /> : <MapPin size={11} className={assignedKey ? 'text-[#C55221]' : 'text-[#524C44]/60'} />}
+                                    <span>{assignedKey ? formatTableLabel(assignedKey) : 'Unassigned'}</span>
+                                  </span>
                                 );
                               })()}
                             </div>
@@ -6898,11 +7119,15 @@ const setCustomPages = React.useCallback((updater: (prev: any[]) => any[]) => {
                       className="w-full p-2.5 border border-[#D6D0C4] rounded-lg text-xs bg-[#F8F6F1] focus:bg-[#FFFEFB] focus:border-[#C55221] transition-all outline-none cursor-pointer"
                     >
                       <option value="">Unassigned</option>
-                      {availableTables.map(tKey => (
-                        <option key={tKey} value={tKey}>
-                          {formatTableLabel(tKey)}
-                        </option>
-                      ))}
+                      {availableTables.map(tKey => {
+                        const stats = tableSeatStats[tKey];
+                        const isFull = Boolean(stats?.isFull);
+                        return (
+                          <option key={tKey} value={tKey} disabled={isFull}>
+                            {formatTableLabel(tKey)}{stats ? ` (${stats.seated}/${stats.capacity}${isFull ? ' - FULL' : ''})` : ''}
+                          </option>
+                        );
+                      })}
                     </select>
                   </div>
                 </div>

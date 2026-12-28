@@ -6,7 +6,7 @@ import {
   Users, Search, CheckCircle2, Clock, MapPin, Sparkles, Plus, 
   Trash2, Filter, ChevronRight, ChevronDown, Download, QrCode, 
   RefreshCw, Check, X, Printer, UserCheck, HelpCircle, LayoutGrid, ListFilter,
-  Sliders, Settings, Eye, Crown, Share2, Copy, FileText
+  Sliders, Settings, Eye, Crown, Share2, Copy, FileText, AlertCircle
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import QRCode from 'react-qr-code';
@@ -119,6 +119,7 @@ export function SeatingManager({ rsvps, setRsvps, weddingId, settings }: Seating
   const [editTableCapacity, setEditTableCapacity] = useState(8);
   const [editTableIsVip, setEditTableIsVip] = useState(false);
   const [assignSearchQuery, setAssignSearchQuery] = useState("");
+  const [tableCapacityAlert, setTableCapacityAlert] = useState<string | null>(null);
 
   const [editingGuestTableId, setEditingGuestTableId] = useState<string | null>(null);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
@@ -227,6 +228,7 @@ export function SeatingManager({ rsvps, setRsvps, weddingId, settings }: Seating
       setEditTableCapacity(config.capacity);
       setEditTableIsVip(!!config.isVip);
       setAssignSearchQuery("");
+      setTableCapacityAlert(null);
     }
   }, [activeTableDetail, mergedTableConfigs]);
 
@@ -389,10 +391,31 @@ export function SeatingManager({ rsvps, setRsvps, weddingId, settings }: Seating
     );
   }, [arrivalLogs, searchQuery]);
 
-  // Assign guest to table
+  // Assign guest to table (enforcing maximum seat capacity)
   const handleAssignGuestToTable = async (guestId: string, tableKey: string) => {
+    if (updatingId !== null) return;
     const cleanTableKey = tableKey.trim();
     const isVip = isTableVip(cleanTableKey);
+
+    // Check current seat count against configured maximum seats
+    const seatedCount = rsvps.filter((r) => {
+      if (r.id === guestId) return false;
+      return resolveGuestTableKey(r) === cleanTableKey;
+    }).length;
+    const maxSeats =
+      activeTableDetail === cleanTableKey
+        ? editTableCapacity
+        : (mergedTableConfigs[cleanTableKey]?.capacity || 8);
+
+    if (seatedCount >= maxSeats) {
+      setTableCapacityAlert(
+        `${formatTableNo(cleanTableKey)} is full (${seatedCount}/${maxSeats} seats). Unseat a guest or increase seat capacity before assigning more.`
+      );
+      return;
+    }
+
+    setTableCapacityAlert(null);
+    setUpdatingId(guestId);
     try {
       const docRef = doc(db, 'rsvps', guestId);
       await updateDoc(docRef, {
@@ -404,11 +427,15 @@ export function SeatingManager({ rsvps, setRsvps, weddingId, settings }: Seating
       setRsvps(prev => prev.map(r => r.id === guestId ? { ...r, tableNo: cleanTableKey, placement: cleanTableKey, isVip } : r));
     } catch (err) {
       console.error("Error assigning guest to table:", err);
+    } finally {
+      setUpdatingId(null);
     }
   };
 
   // Remove guest from table (make unassigned)
   const handleUnseatGuest = async (guestId: string) => {
+    setTableCapacityAlert(null);
+    setUpdatingId(guestId);
     try {
       const docRef = doc(db, 'rsvps', guestId);
       await updateDoc(docRef, {
@@ -427,6 +454,8 @@ export function SeatingManager({ rsvps, setRsvps, weddingId, settings }: Seating
       }));
     } catch (err) {
       console.error("Error unseating guest:", err);
+    } finally {
+      setUpdatingId(null);
     }
   };
 
@@ -1655,208 +1684,361 @@ export function SeatingManager({ rsvps, setRsvps, weddingId, settings }: Seating
 
       {/* ═ MODAL: EDIT TABLE DETAILS ═ */}
       <AnimatePresence>
-        {activeTableDetail && (
-          <div className="fixed inset-0 z-[110] flex items-center justify-center p-4">
-            <motion.div 
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setActiveTableDetail(null)}
-              className="absolute inset-0 bg-[#1A1715]/60 backdrop-blur-xs" 
-            />
-            
-            <motion.div 
-              initial={{ opacity: 0, scale: 0.96, y: 12 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.96, y: 12 }}
-              className="relative bg-[#FFFEFB] border border-[#D6D0C4] w-full max-w-lg rounded-sm shadow-2xl overflow-hidden z-10 flex flex-col max-h-[85vh]"
-            >
-              {/* Header */}
-              <div className="p-6 border-b border-[#D6D0C4] bg-[#F8F6F1] flex items-center justify-between">
-                <div>
-                  <h3 className="font-serif text-lg font-bold text-[#1A1715]">Manage: {formatTableNo(activeTableDetail)}</h3>
-                  <p className="text-xs text-[#524C44]">Configure seats, assign guests, and save changes.</p>
-                </div>
-                <button 
-                  onClick={() => setActiveTableDetail(null)}
-                  className="p-1.5 hover:bg-[#EFECE5] rounded-sm text-[#524C44] hover:text-[#1A1715] transition border-none bg-transparent cursor-pointer"
-                >
-                  <X size={18} />
-                </button>
-              </div>
+        {activeTableDetail && (() => {
+          const seatedGuestsAtTable = tables.find(t => t[0] === activeTableDetail)?.[1] || [];
+          const presentCountAtTable = seatedGuestsAtTable.filter(g => g.isCheckIn).length;
+          const isOverCapacity = seatedGuestsAtTable.length > editTableCapacity;
+          const isTableFull = seatedGuestsAtTable.length >= editTableCapacity;
+          const remainingSeats = Math.max(0, editTableCapacity - seatedGuestsAtTable.length);
 
-              {/* Scrollable Form Content */}
-              <div className="p-6 overflow-y-auto space-y-6 flex-1">
-                
-                {/* 1. Quick Config Form */}
-                <div className="bg-[#F8F6F1] border border-[#D6D0C4] rounded-sm p-4 space-y-4">
-                  <h4 className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-[#524C44]">Table Settings</h4>
-                  
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="space-y-1.5">
-                      <label className="font-mono text-[10px] uppercase font-bold text-[#524C44] tracking-wider block">Table #</label>
+          return (
+            <div className="fixed inset-0 z-[110] flex items-center justify-center p-3 sm:p-6">
+              <motion.div 
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                onClick={() => setActiveTableDetail(null)}
+                className="absolute inset-0 bg-[#1A1715]/60 backdrop-blur-xs" 
+              />
+              
+              <motion.div 
+                initial={{ opacity: 0, scale: 0.97, y: 10 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.97, y: 10 }}
+                className="relative bg-[#FFFEFB] border border-[#D6D0C4] w-full max-w-5xl rounded-sm shadow-2xl overflow-hidden z-10 flex flex-col max-h-[88vh]"
+              >
+                {/* Header */}
+                <div className="px-6 py-4 sm:px-7 border-b border-[#D6D0C4] bg-[#F8F6F1] flex items-center justify-between gap-4 shrink-0">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2.5 flex-wrap">
+                      <h3 className="font-serif text-lg sm:text-xl font-bold text-[#1A1715]">
+                        Manage: {formatTableNo(activeTableDetail)}
+                      </h3>
+                      {editTableIsVip && (
+                        <span className="inline-flex items-center gap-1 bg-amber-50 border border-amber-200 text-amber-800 font-mono text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-sm shrink-0">
+                          <Crown size={10} /> VIP
+                        </span>
+                      )}
+                      {isTableFull && (
+                        <span className={`inline-flex items-center gap-1 font-mono text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-sm border shrink-0 ${
+                          isOverCapacity
+                            ? 'bg-red-50 text-red-700 border-red-200'
+                            : 'bg-amber-50 text-amber-800 border-amber-200'
+                        }`}>
+                          {isOverCapacity ? 'Over Capacity' : 'Table Full'}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-[#524C44] mt-0.5">
+                      Configure seats, check in attendees, and assign unassigned guests side by side.
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-3 shrink-0">
+                    <div className="hidden sm:flex items-center gap-2 font-mono text-[10px] font-bold uppercase tracking-wider tabular-nums">
+                      <span className={`px-2.5 py-1 rounded-sm border whitespace-nowrap ${
+                        isOverCapacity
+                          ? 'bg-red-50 text-red-700 border-red-200'
+                          : isTableFull
+                          ? 'bg-amber-50 text-amber-800 border-amber-200'
+                          : 'bg-[#FFFEFB] text-[#1A1715] border-[#D6D0C4]'
+                      }`}>
+                        {seatedGuestsAtTable.length} / {editTableCapacity} Seated
+                      </span>
+                      <span className="px-2.5 py-1 rounded-sm border bg-emerald-50 text-emerald-800 border-emerald-200 whitespace-nowrap">
+                        {presentCountAtTable} Present
+                      </span>
+                    </div>
+                    <button 
+                      onClick={() => setActiveTableDetail(null)}
+                      className="p-1.5 hover:bg-[#EFECE5] rounded-sm text-[#524C44] hover:text-[#1A1715] transition border-none bg-transparent cursor-pointer shrink-0"
+                      aria-label="Close modal"
+                    >
+                      <X size={18} />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Horizontal Table Settings Strip */}
+                <div className="px-6 py-4 sm:px-7 border-b border-[#D6D0C4] bg-[#F8F6F1]/60 shrink-0">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-4 items-end">
+                    <div className="lg:col-span-4 space-y-1.5">
+                      <label className="font-mono text-[10px] uppercase font-bold text-[#524C44] tracking-wider block">
+                        Table # / Name
+                      </label>
                       <input
                         type="text"
                         value={editTableName}
                         onChange={(e) => setEditTableName(e.target.value)}
-                        className="w-full text-xs font-semibold px-3 py-2 bg-[#FFFEFB] border border-[#D6D0C4] rounded-sm text-[#1A1715] focus:outline-none focus:border-[#C55221]"
+                        className="w-full h-9 text-xs font-semibold px-3 bg-[#FFFEFB] border border-[#D6D0C4] rounded-sm text-[#1A1715] focus:outline-none focus:border-[#C55221]"
                         placeholder="e.g. 1"
                       />
                     </div>
 
-                    <div className="space-y-1.5">
-                      <label className="font-mono text-[10px] uppercase font-bold text-[#524C44] tracking-wider block">Seat Capacity</label>
+                    <div className="lg:col-span-3 space-y-1.5">
+                      <label className="font-mono text-[10px] uppercase font-bold text-[#524C44] tracking-wider block">
+                        Seat Capacity
+                      </label>
                       <select
                         value={editTableCapacity}
-                        onChange={(e) => setEditTableCapacity(Number(e.target.value))}
-                        className="w-full text-xs font-semibold px-3 py-2 bg-[#FFFEFB] border border-[#D6D0C4] rounded-sm text-[#1A1715] focus:outline-none focus:border-[#C55221] cursor-pointer"
+                        onChange={(e) => {
+                          setEditTableCapacity(Number(e.target.value));
+                          setTableCapacityAlert(null);
+                        }}
+                        className="w-full h-9 text-xs font-semibold px-3 bg-[#FFFEFB] border border-[#D6D0C4] rounded-sm text-[#1A1715] focus:outline-none focus:border-[#C55221] cursor-pointer"
                       >
                         {[2, 4, 6, 8, 10, 12, 14, 16].map(c => (
                           <option key={c} value={c}>{c} Seats</option>
                         ))}
                       </select>
                     </div>
-                  </div>
 
-                  {/* VIP Toggle Switch */}
-                  <div className="flex items-center justify-between pt-3 border-t border-[#D6D0C4]/70">
-                    <div className="flex items-center gap-2.5">
-                      <Crown className={editTableIsVip ? 'text-amber-600' : 'text-[#524C44]/50'} size={16} />
-                      <div className="text-left">
-                        <span className="text-xs font-semibold text-[#1A1715] block">Mark as VIP Table</span>
-                        <span className="text-[10px] text-[#524C44]">Applies VIP highlight and badge</span>
+                    <div className="sm:col-span-2 lg:col-span-5">
+                      <div className="h-9 px-3.5 bg-[#FFFEFB] border border-[#D6D0C4] rounded-sm flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <Crown className={editTableIsVip ? 'text-amber-600 shrink-0' : 'text-[#524C44]/50 shrink-0'} size={15} />
+                          <span className="text-xs font-semibold text-[#1A1715] truncate">Mark as VIP Table</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setEditTableIsVip(p => !p)}
+                          className={`w-10 h-5 rounded-full p-0.5 transition-colors duration-200 focus:outline-none border-none cursor-pointer shrink-0 ${
+                            editTableIsVip ? 'bg-amber-600' : 'bg-[#D6D0C4]'
+                          }`}
+                          aria-pressed={editTableIsVip}
+                          aria-label="Toggle VIP Table"
+                        >
+                          <div className={`bg-[#FFFEFB] w-4 h-4 rounded-full shadow-sm transform transition-transform duration-200 ${
+                            editTableIsVip ? 'translate-x-5' : 'translate-x-0'
+                          }`} />
+                        </button>
                       </div>
                     </div>
+                  </div>
+                </div>
+
+                {/* Main Two-Column Guest Management Workspace */}
+                <div className="flex-1 min-h-0 flex flex-col lg:grid lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-[#D6D0C4] overflow-y-auto lg:overflow-hidden">
+                  
+                  {/* Left Column: Currently Seated Guests */}
+                  <div className="flex flex-col lg:min-h-0 bg-[#FFFEFB]">
+                    <div className="px-6 py-3.5 border-b border-[#D6D0C4]/70 bg-[#FFFEFB] flex items-center justify-between gap-3 shrink-0">
+                      <div>
+                        <h4 className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-[#524C44]">
+                          Currently Seated
+                        </h4>
+                        <p className="text-[11px] text-[#524C44] mt-0.5">
+                          Toggle arrival check-in or unseat guests from this table.
+                        </p>
+                      </div>
+                      <span className={`font-mono text-[11px] font-bold tabular-nums px-2.5 py-1 rounded-sm border shrink-0 whitespace-nowrap ${
+                        isOverCapacity
+                          ? 'bg-red-50 text-red-700 border-red-200'
+                          : isTableFull
+                          ? 'bg-amber-50 text-amber-800 border-amber-200'
+                          : 'bg-[#F8F6F1] text-[#1A1715] border-[#D6D0C4]'
+                      }`}>
+                        {seatedGuestsAtTable.length} / {editTableCapacity}
+                      </span>
+                    </div>
+
+                    <div className="lg:flex-1 lg:min-h-0 lg:overflow-y-auto divide-y divide-[#D6D0C4]/50">
+                      {seatedGuestsAtTable.map(g => (
+                        <div key={g.id} className="px-6 py-3 flex items-center justify-between gap-3 text-xs hover:bg-[#F8F6F1] transition-colors">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-semibold text-[#1A1715] truncate">
+                                {formatNameLastFirst(g.name)}
+                              </span>
+                              {g.isVip && <Crown size={11} className="text-amber-600 shrink-0" />}
+                              {g.isPlusOne && (
+                                <span className="text-[#524C44] font-mono text-[9px] shrink-0 bg-[#EFECE5] px-1.5 py-0.5 rounded-sm border border-[#D6D0C4] uppercase">
+                                  Companion
+                                </span>
+                              )}
+                            </div>
+                            {g.group && (
+                              <span className="text-[10px] text-[#524C44] block mt-0.5 truncate">{g.group}</span>
+                            )}
+                          </div>
+                          
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              onClick={() => handleToggleCheckIn(g)}
+                              disabled={updatingId !== null}
+                              className={`px-2.5 py-1 rounded-sm font-mono text-[10px] font-bold uppercase border transition cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50 ${
+                                g.isCheckIn 
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200' 
+                                  : 'bg-[#F8F6F1] text-[#524C44] border-[#D6D0C4] hover:text-[#1A1715] hover:border-[#C55221]/50'
+                              }`}
+                            >
+                              {g.isCheckIn ? 'Present' : 'Check-In'}
+                            </button>
+                            <button
+                              onClick={() => handleUnseatGuest(g.id)}
+                              disabled={updatingId !== null}
+                              className="p-1.5 text-[#524C44]/70 hover:text-red-600 hover:bg-red-50 rounded-sm transition border-none bg-transparent cursor-pointer shrink-0 disabled:opacity-50"
+                              title="Unseat guest"
+                              aria-label={`Unseat ${g.name}`}
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+
+                      {seatedGuestsAtTable.length === 0 && (
+                        <div className="p-10 text-center text-[#524C44] italic text-xs">
+                          No guests seated here yet. Select guests from the right panel to assign them.
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Right Column: Assign Unassigned Guests */}
+                  <div className="flex flex-col lg:min-h-0 bg-[#FFFEFB]">
+                    <div className="px-6 py-3.5 border-b border-[#D6D0C4]/70 bg-[#FFFEFB] space-y-2.5 shrink-0">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <h4 className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-[#524C44]">
+                          Seat Unassigned Guest
+                        </h4>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className={`font-mono text-[10px] font-bold tabular-nums px-2 py-1 rounded-sm border whitespace-nowrap ${
+                            isOverCapacity
+                              ? 'bg-red-50 text-red-700 border-red-200'
+                              : isTableFull
+                              ? 'bg-amber-50 text-amber-800 border-amber-200'
+                              : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                          }`}>
+                            {isTableFull ? 'Full (0 seats left)' : `${remainingSeats} seat${remainingSeats === 1 ? '' : 's'} left`}
+                          </span>
+                          <span className="font-mono text-[10px] font-bold tabular-nums px-2 py-1 rounded-sm bg-[#F8F6F1] text-[#1A1715] border border-[#D6D0C4] whitespace-nowrap">
+                            {unassignedGuests.length} unassigned
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="relative">
+                        <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-[#524C44]/70 pointer-events-none">
+                          <Search size={13} />
+                        </span>
+                        <input
+                          type="text"
+                          placeholder="Filter unassigned guests by name or group..."
+                          value={assignSearchQuery}
+                          onChange={(e) => setAssignSearchQuery(e.target.value)}
+                          className="w-full pl-8 pr-8 py-2 text-xs bg-[#F8F6F1] border border-[#D6D0C4] rounded-sm text-[#1A1715] placeholder:text-[#524C44]/60 focus:outline-none focus:border-[#C55221]"
+                        />
+                        {assignSearchQuery && (
+                          <button
+                            type="button"
+                            onClick={() => setAssignSearchQuery("")}
+                            className="absolute inset-y-0 right-0 pr-2.5 flex items-center text-[#524C44] hover:text-[#1A1715] border-none bg-transparent cursor-pointer"
+                            aria-label="Clear filter"
+                          >
+                            <X size={13} />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {(isTableFull || tableCapacityAlert) && (
+                      <div
+                        role="status"
+                        className={`mx-6 mt-3 px-3.5 py-2.5 rounded-sm border flex items-start gap-2.5 text-xs shrink-0 ${
+                          isOverCapacity
+                            ? 'bg-red-50 border-red-200 text-red-800'
+                            : 'bg-amber-50 border-amber-300 text-amber-900'
+                        }`}
+                      >
+                        <AlertCircle size={15} className={`${isOverCapacity ? 'text-red-600' : 'text-[#C55221]'} shrink-0 mt-0.5`} />
+                        <div className="leading-relaxed">
+                          <span className="font-bold">
+                            {isOverCapacity ? 'Maximum seat limit exceeded.' : 'This table is full.'}
+                          </span>{' '}
+                          <span>
+                            {tableCapacityAlert ||
+                              `All ${editTableCapacity} seat${editTableCapacity === 1 ? '' : 's'} are currently occupied. Unseat a guest or increase seat capacity to assign more.`}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="lg:flex-1 lg:min-h-0 lg:overflow-y-auto divide-y divide-[#D6D0C4]/50">
+                      {filteredUnassignedForModal.map(g => (
+                        <div key={g.id} className="px-6 py-3 flex items-center justify-between gap-3 text-xs hover:bg-[#F8F6F1] transition-colors">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-semibold text-[#1A1715] truncate">{formatNameLastFirst(g.name)}</span>
+                              {g.isVip && <Crown size={11} className="text-amber-600 shrink-0" />}
+                              {g.isPlusOne && (
+                                <span className="text-[#524C44] font-mono text-[9px] shrink-0 bg-[#EFECE5] px-1.5 py-0.5 rounded-sm border border-[#D6D0C4] uppercase">
+                                  Companion
+                                </span>
+                              )}
+                            </div>
+                            {g.group && <span className="text-[10px] text-[#524C44] block mt-0.5 truncate">{g.group}</span>}
+                          </div>
+                          <button
+                            onClick={() => handleAssignGuestToTable(g.id, activeTableDetail)}
+                            disabled={isTableFull || updatingId !== null}
+                            title={isTableFull ? `Table is full (${seatedGuestsAtTable.length}/${editTableCapacity} seats)` : 'Assign guest to this table'}
+                            className={`flex items-center gap-1 font-mono text-[10px] font-bold uppercase px-3 py-1.5 rounded-sm transition-colors border whitespace-nowrap shrink-0 ${
+                              isTableFull || updatingId !== null
+                                ? 'bg-[#EFECE5] text-[#524C44]/60 border-[#D6D0C4] cursor-not-allowed opacity-70'
+                                : 'bg-[#C55221]/10 hover:bg-[#C55221] text-[#C55221] hover:text-white border-[#C55221]/30 cursor-pointer'
+                            }`}
+                          >
+                            {isTableFull ? (
+                              <span>Full</span>
+                            ) : (
+                              <>
+                                <Plus size={11} /> Seat
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      ))}
+
+                      {filteredUnassignedForModal.length === 0 && (
+                        <div className="p-10 text-center text-[#524C44] italic text-xs">
+                          {assignSearchQuery ? "No unassigned guests match your search." : "All confirmed guests have been seated."}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Action Footer */}
+                <div className="px-6 py-4 sm:px-7 border-t border-[#D6D0C4] bg-[#F8F6F1] flex items-center justify-between flex-wrap gap-3 shrink-0">
+                  <button
+                    onClick={() => handleDeleteTable(activeTableDetail)}
+                    disabled={updatingId !== null}
+                    className="flex items-center gap-1.5 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 px-4 py-2 rounded-sm font-mono text-[10px] font-bold uppercase tracking-wider transition cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <Trash2 size={13} /> Delete Table
+                  </button>
+
+                  <div className="flex items-center gap-2.5 shrink-0">
                     <button
-                      type="button"
-                      onClick={() => setEditTableIsVip(p => !p)}
-                      className={`w-10 h-6 rounded-full p-1 transition-colors duration-200 focus:outline-none border-none cursor-pointer ${
-                        editTableIsVip ? 'bg-amber-600' : 'bg-[#D6D0C4]'
-                      }`}
+                      onClick={() => setActiveTableDetail(null)}
+                      className="bg-[#FFFEFB] border border-[#D6D0C4] hover:bg-[#EFECE5] text-[#1A1715] px-4 py-2 rounded-sm font-mono text-[10px] font-bold uppercase tracking-wider transition cursor-pointer whitespace-nowrap shrink-0"
                     >
-                      <div className={`bg-[#FFFEFB] w-4 h-4 rounded-full shadow-sm transform transition-transform duration-200 ${
-                        editTableIsVip ? 'translate-x-4' : 'translate-x-0'
-                      }`} />
+                      Cancel
+                    </button>
+                    <button
+                      onClick={handleSaveTableConfig}
+                      disabled={updatingId !== null || !editTableName.trim()}
+                      className="bg-[#C55221] hover:bg-[#9F3E16] text-white px-5 py-2 rounded-sm font-mono text-[10px] font-bold uppercase tracking-wider transition-colors border border-[#9F3E16] cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
+                    >
+                      Save Changes
                     </button>
                   </div>
                 </div>
-
-                {/* 2. Seated Guests List */}
-                <div className="space-y-2.5">
-                  <h4 className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-[#524C44]">
-                    Currently Seated ({tables.find(t => t[0] === activeTableDetail)?.[1].length || 0})
-                  </h4>
-
-                  <div className="border border-[#D6D0C4] rounded-sm divide-y divide-[#D6D0C4]/50 max-h-[160px] overflow-y-auto bg-[#FFFEFB]">
-                    {(tables.find(t => t[0] === activeTableDetail)?.[1] || []).map(g => (
-                      <div key={g.id} className="p-3 flex items-center justify-between text-xs hover:bg-[#F8F6F1]">
-                        <span className="font-semibold text-[#1A1715] flex items-center gap-1.5">
-                          {formatNameLastFirst(g.name)} {g.isVip && <Crown size={11} className="text-amber-600" />}
-                        </span>
-                        
-                        <div className="flex items-center gap-2">
-                          <button
-                            onClick={() => handleToggleCheckIn(g)}
-                            className={`px-2.5 py-1 rounded-sm font-mono text-[10px] font-bold uppercase border transition cursor-pointer ${
-                              g.isCheckIn 
-                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200' 
-                                : 'bg-[#F8F6F1] text-[#524C44] border-[#D6D0C4] hover:text-[#1A1715] hover:border-[#C55221]/50'
-                            }`}
-                          >
-                            {g.isCheckIn ? 'Present' : 'Check-In'}
-                          </button>
-                          <button
-                            onClick={() => handleUnseatGuest(g.id)}
-                            className="p-1 text-[#524C44]/70 hover:text-red-600 hover:bg-red-50 rounded-sm transition border-none bg-transparent cursor-pointer"
-                            title="Unseat guest"
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-
-                    {(tables.find(t => t[0] === activeTableDetail)?.[1] || []).length === 0 && (
-                      <div className="p-6 text-center text-[#524C44] italic text-xs">
-                        No guests seated here yet. Use the list below to assign guests.
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* 3. Assign Guest Panel */}
-                <div className="space-y-2.5 border-t border-[#D6D0C4]/70 pt-5">
-                  <h4 className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-[#524C44]">
-                    Seat Unassigned Guest ({unassignedGuests.length} available)
-                  </h4>
-
-                  <div className="relative">
-                    <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-[#524C44]/70">
-                      <Search size={13} />
-                    </span>
-                    <input
-                      type="text"
-                      placeholder="Filter unassigned guests..."
-                      value={assignSearchQuery}
-                      onChange={(e) => setAssignSearchQuery(e.target.value)}
-                      className="w-full pl-8 pr-3 py-2 text-xs bg-[#F8F6F1] border border-[#D6D0C4] rounded-sm text-[#1A1715] placeholder:text-[#524C44]/60 focus:outline-none focus:border-[#C55221]"
-                    />
-                  </div>
-
-                  <div className="border border-[#D6D0C4] rounded-sm divide-y divide-[#D6D0C4]/50 max-h-[140px] overflow-y-auto bg-[#FFFEFB]">
-                    {filteredUnassignedForModal.map(g => (
-                      <div key={g.id} className="p-3 flex items-center justify-between text-xs hover:bg-[#F8F6F1]">
-                        <div>
-                          <span className="font-semibold text-[#1A1715]">{formatNameLastFirst(g.name)}</span>
-                          {g.group && <span className="text-[10px] text-[#524C44] block">{g.group}</span>}
-                        </div>
-                        <button
-                          onClick={() => handleAssignGuestToTable(g.id, activeTableDetail)}
-                          className="flex items-center gap-1 bg-[#C55221]/10 hover:bg-[#C55221] text-[#C55221] hover:text-white font-mono text-[10px] font-bold uppercase px-2.5 py-1 rounded-sm transition-colors border border-[#C55221]/30 cursor-pointer"
-                        >
-                          <Plus size={10} /> Seat
-                        </button>
-                      </div>
-                    ))}
-
-                    {filteredUnassignedForModal.length === 0 && (
-                      <div className="p-6 text-center text-[#524C44] italic text-xs">
-                        No unassigned guests match search.
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {/* Action Footer */}
-              <div className="p-5 border-t border-[#D6D0C4] bg-[#F8F6F1] flex items-center justify-between flex-wrap gap-3">
-                <button
-                  onClick={() => handleDeleteTable(activeTableDetail)}
-                  disabled={updatingId !== null}
-                  className="flex items-center gap-1.5 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 px-4 py-2.5 rounded-sm font-mono text-[10px] font-bold uppercase tracking-wider transition cursor-pointer"
-                >
-                  <Trash2 size={13} /> Delete Table
-                </button>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => setActiveTableDetail(null)}
-                    className="bg-[#FFFEFB] border border-[#D6D0C4] hover:bg-[#EFECE5] text-[#1A1715] px-4 py-2.5 rounded-sm font-mono text-[10px] font-bold uppercase tracking-wider transition cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    onClick={handleSaveTableConfig}
-                    disabled={updatingId !== null || !editTableName.trim()}
-                    className="bg-[#C55221] hover:bg-[#9F3E16] text-white px-5 py-2.5 rounded-sm font-mono text-[10px] font-bold uppercase tracking-wider transition-colors border border-[#9F3E16] cursor-pointer disabled:opacity-50"
-                  >
-                    Save Changes
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          </div>
-        )}
+              </motion.div>
+            </div>
+          );
+        })()}
       </AnimatePresence>
 
       {/* ═ MODAL: ADD NEW TABLE ═ */}
