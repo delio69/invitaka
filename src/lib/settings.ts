@@ -175,6 +175,8 @@ export interface SiteSettings {
   navActiveColor?: string;
   navActiveColorIndex?: number;
   navSticky?: boolean;
+  singlePageMode?: boolean;
+  singlePageDotNav?: boolean;
   buddiesCustomSections?: any[];
   parallaxCustomSections?: any[];
   ceremonyCustomSections?: any[];
@@ -224,6 +226,8 @@ export const PALETTES = [
 
 export const FONT_PACKS = [
   { name: 'Brandon Grotesque', heading: 'Brandon Grotesque', body: 'Brandon Grotesque' },
+  { name: 'Pacific Classic', heading: 'Brandon Grotesque', body: 'PT Serif' },
+  { name: 'Pacific Editorial', heading: 'Brandon Grotesque', body: 'Source Serif 4' },
   { name: 'Default', heading: 'Inter', body: 'Inter' },
   { name: 'Classic Serif', heading: 'Playfair Display', body: 'Playfair Display' },
   { name: 'PT Serif', heading: 'PT Serif', body: 'PT Serif' },
@@ -324,6 +328,8 @@ export const DEFAULT_SETTINGS: SiteSettings = {
   navActiveColor: "",
   navActiveColorIndex: 2,
   navSticky: true,
+  singlePageMode: false,
+  singlePageDotNav: true,
   enableRsvpQrCode: false,
   rsvpQrCodeLink: "",
   useExternalRsvpIframe: false,

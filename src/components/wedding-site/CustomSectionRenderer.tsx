@@ -345,6 +345,13 @@ export function CustomSectionRenderer({ customSec, openLightbox, isHome, isFirst
 
   const handleViewInvitation = () => {
     if (isHome && nextPageUrl) {
+      if (nextPageUrl.startsWith('#')) {
+        const target = document.getElementById(nextPageUrl.slice(1));
+        if (target) {
+          target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          return;
+        }
+      }
       // Use local navigation if possible
       const path = nextPageUrl.startsWith('/') ? nextPageUrl : `/site/${nextPageUrl}`;
       if (path.startsWith('/site/')) {

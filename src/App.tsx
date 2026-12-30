@@ -9,6 +9,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { Heart, Menu, X, ArrowLeft } from 'lucide-react';
 import { BackToTop } from './components/wedding-site/BackToTop';
 import { FloatingRSVP } from './components/wedding-site/FloatingRSVP';
+import { SinglePageDotNav } from './components/wedding-site/SinglePageDotNav';
 import { WeddingCompletedModal } from './components/wedding-site/WeddingCompletedModal';
 import { useSettings } from './lib/settings';
 
@@ -40,17 +41,19 @@ import CoordinatorPortal from './components/wedding-site/CoordinatorPortal';
 
 export const FONT_PACKS = [
   { name: 'Brandon Grotesque', heading: 'Brandon Grotesque', body: 'Brandon Grotesque' },
-  { name: 'Default',        heading: 'Inter',             body: 'Inter' },
-  { name: 'Classic Serif',  heading: 'Playfair Display',  body: 'Playfair Display' },
-  { name: 'PT Serif',       heading: 'PT Serif',          body: 'PT Serif' },
-  { name: 'Elegant Serif',  heading: 'Crimson Pro',        body: 'Crimson Pro' },
-  { name: 'Technical',      heading: 'JetBrains Mono',     body: 'JetBrains Mono' },
-  { name: 'Forum',          heading: 'Forum',             body: 'Forum' },
-  { name: 'Editorial Modern', heading: 'Playfair Display', body: 'Plus Jakarta Sans' },
-  { name: 'Fine Art',       heading: 'Cormorant Garamond', body: 'DM Sans' },
-  { name: 'Heritage',       heading: 'Forum',             body: 'Source Sans 3' },
-  { name: 'Soft Romance',   heading: 'Fraunces',          body: 'Plus Jakarta Sans' },
-  { name: 'Timeless Press', heading: 'Cinzel',            body: 'Lora' },
+  { name: 'Pacific Classic',   heading: 'Brandon Grotesque', body: 'PT Serif' },
+  { name: 'Pacific Editorial', heading: 'Brandon Grotesque', body: 'Source Serif 4' },
+  { name: 'Default',           heading: 'Inter',             body: 'Inter' },
+  { name: 'Classic Serif',     heading: 'Playfair Display',  body: 'Playfair Display' },
+  { name: 'PT Serif',          heading: 'PT Serif',          body: 'PT Serif' },
+  { name: 'Elegant Serif',     heading: 'Crimson Pro',       body: 'Crimson Pro' },
+  { name: 'Technical',         heading: 'JetBrains Mono',    body: 'JetBrains Mono' },
+  { name: 'Forum',             heading: 'Forum',             body: 'Forum' },
+  { name: 'Editorial Modern',  heading: 'Playfair Display',  body: 'Plus Jakarta Sans' },
+  { name: 'Fine Art',          heading: 'Cormorant Garamond', body: 'DM Sans' },
+  { name: 'Heritage',          heading: 'Forum',             body: 'Source Sans 3' },
+  { name: 'Soft Romance',      heading: 'Fraunces',          body: 'Plus Jakarta Sans' },
+  { name: 'Timeless Press',    heading: 'Cinzel',            body: 'Lora' },
 ];
 
 export const PALETTES = [
@@ -269,8 +272,8 @@ function GlobalStyles({ settings }: { settings: any }) {
           --accent:       ${p(2)};
 
           /* Typography — these are the only vars that drive font-family */
-          --heading-font: "${headingFont}", serif;
-          --body-font:    "${bodyFont}", sans-serif;
+          --heading-font: "${headingFont}", ${new Set(['Brandon Grotesque', 'Inter', 'Plus Jakarta Sans', 'DM Sans', 'Source Sans 3', 'Montserrat', 'Space Grotesk']).has(headingFont) ? '"Montserrat", sans-serif' : 'Georgia, serif'};
+          --body-font:    "${bodyFont}", ${new Set(['Brandon Grotesque', 'Inter', 'Plus Jakarta Sans', 'DM Sans', 'Source Sans 3', 'Montserrat', 'Space Grotesk']).has(bodyFont) ? 'sans-serif' : 'Georgia, serif'};
 
           /* Navigation */
           --nav-bg:     ${p(3)};
@@ -330,6 +333,11 @@ function GlobalStyles({ settings }: { settings: any }) {
           color:       var(--title-color);
           transition:  color 0.5s ease;
           ${headingCase ? `text-transform: ${headingCase}; letter-spacing: 0.06em;` : ''}
+        }
+
+        h1 span, h2 span, h3 span, h4 span, h5 span, h6 span,
+        .font-serif span {
+          font-family: var(--heading-font) !important;
         }
 
         ${typeScale !== '1' ? `
@@ -547,7 +555,7 @@ function CustomNavigation({
 }: {
   settings:  any;
   weddingId: string;
-  NAV_LINKS: { name: string; path: string }[];
+  NAV_LINKS: { name: string; path: string; slug?: string }[];
   logoPath:  string;
 }) {
   const [isOpen,   setIsOpen]   = useState(false);
@@ -556,6 +564,14 @@ function CustomNavigation({
 
   const prevScrollPos = React.useRef(0);
   const location      = useLocation();
+  const isSinglePage  = Boolean(settings?.singlePageMode);
+
+  const [activeSectionSlug, setActiveSectionSlug] = useState<string>(() => {
+    const firstHome =
+      (settings?.customPages || []).find((p: any) => p.isHome && p.enabled !== false && !p.deletedAt) ??
+      (settings?.customPages || []).find((p: any) => p.enabled !== false && !p.deletedAt);
+    return firstHome?.slug || 'home';
+  });
 
   useEffect(() => {
     const handleResize = () => {
@@ -580,14 +596,52 @@ function CustomNavigation({
     return () => window.removeEventListener('scroll', handleScroll);
   }, [settings.navSticky]);
 
+  useEffect(() => {
+    if (!isSinglePage) return;
+    const updateActiveSection = () => {
+      const sections = Array.from(document.querySelectorAll<HTMLElement>('[data-single-page-section]'));
+      if (sections.length === 0) return;
+      const offset = 160;
+      let current = sections[0].getAttribute('data-single-page-section') || '';
+      for (const sec of sections) {
+        const rect = sec.getBoundingClientRect();
+        if (rect.top <= offset) {
+          current = sec.getAttribute('data-single-page-section') || current;
+        }
+      }
+      if (current) setActiveSectionSlug(current);
+    };
+    updateActiveSection();
+    window.addEventListener('scroll', updateActiveSection, { passive: true });
+    return () => window.removeEventListener('scroll', updateActiveSection);
+  }, [isSinglePage, NAV_LINKS.length]);
+
+  const scrollToSectionSlug = (slug?: string) => {
+    if (!slug) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    const el = document.getElementById(`page-${slug}`);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      setActiveSectionSlug(slug);
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
   // Hide nav on pages that opted out
   const { pathname } = useLocation();
   const pathSlug     = pathname.split('/').filter(Boolean)[2];
-  const currentPage  =
-    (settings.customPages || []).find((p: any) => p.slug === (pathSlug || 'home')) ??
-    (settings.customPages || []).find((p: any) => p.isHome);
+  const homePageObj  =
+    (settings.customPages || []).find((p: any) => p.isHome && p.enabled !== false && !p.deletedAt) ??
+    (settings.customPages || []).find((p: any) => p.enabled !== false && !p.deletedAt);
+  const currentPage  = isSinglePage
+    ? homePageObj
+    : ((settings.customPages || []).find((p: any) => p.slug === (pathSlug || 'home')) ??
+       (settings.customPages || []).find((p: any) => p.isHome));
 
-  const isRSVP  = location.pathname.includes('/rsvp');
+  const isRSVP  = !isSinglePage && location.pathname.includes('/rsvp');
   const align   = settings.navAlignment || 'center';
 
   // Defensive palette derivation to ensure dynamic updates reflect immediately
@@ -608,10 +662,12 @@ function CustomNavigation({
 
   const getLinks = () =>
     NAV_LINKS.map(link => {
-      const isActive     = location.pathname === link.path;
-      const targetSlug   = link.path.split('/').pop();
+      const targetSlug   = link.slug || link.path.split('/').pop();
+      const isActive     = isSinglePage ? activeSectionSlug === targetSlug : location.pathname === link.path;
       const targetPage   = (settings.customPages || []).find((p: any) => p.slug === targetSlug);
-      const usesRSVPForm = (targetPage?.blocks || []).some((b: any) => b.type === 'rsvpForm');
+      const usesRSVPForm = (targetPage?.customSections || []).some((sec: any) =>
+        sec.enabled !== false && (sec.blocks || []).some((b: any) => b.type === 'rsvpForm')
+      ) || (targetPage?.blocks || []).some((b: any) => b.type === 'rsvpForm');
       
       const isLinkRSVP   = link.name.toLowerCase() === 'rsvp' || link.path.includes('/rsvp') || usesRSVPForm;
 
@@ -651,7 +707,13 @@ function CustomNavigation({
         return (
           <Link
             key={link.path}
-            to={link.path}
+            to={isSinglePage ? `#page-${targetSlug}` : link.path}
+            onClick={(e) => {
+              if (isSinglePage) {
+                e.preventDefault();
+                scrollToSectionSlug(targetSlug);
+              }
+            }}
             style={{ 
               borderColor: linkStyle.borderColor, 
               color: linkStyle.color 
@@ -665,7 +727,13 @@ function CustomNavigation({
       return (
         <Link
           key={link.path}
-          to={link.path}
+          to={isSinglePage ? `#page-${targetSlug}` : link.path}
+          onClick={(e) => {
+            if (isSinglePage) {
+              e.preventDefault();
+              scrollToSectionSlug(targetSlug);
+            }
+          }}
           className={`nav-link ${isActive ? 'active' : ''} text-[15px] font-normal transition-all duration-300 whitespace-nowrap !text-[var(--nav-text)]`}
         >
           {link.name}
@@ -676,6 +744,12 @@ function CustomNavigation({
   const logoEl = (
     <Link
       to={logoPath}
+      onClick={(e) => {
+        if (isSinglePage) {
+          e.preventDefault();
+          scrollToSectionSlug(homePageObj?.slug);
+        }
+      }}
       className={`font-serif text-xl sm:text-2xl font-normal tracking-[0.02em] transition-colors duration-500 shrink-0 !text-[var(--nav-text)] ${
         align === 'left'  ? 'mr-auto'            :
         align === 'right' ? 'ml-auto order-last' :
@@ -753,7 +827,13 @@ function CustomNavigation({
               <div className="flex justify-between items-center mb-12 shrink-0">
                 <Link 
                   to={logoPath}
-                  onClick={() => setIsOpen(false)}
+                  onClick={(e) => {
+                    if (isSinglePage) {
+                      e.preventDefault();
+                      scrollToSectionSlug(homePageObj?.slug);
+                    }
+                    setIsOpen(false);
+                  }}
                   className="font-serif text-2xl tracking-[0.02em] no-underline"
                   style={{ color: p0 }}
                 >
@@ -774,22 +854,32 @@ function CustomNavigation({
                 </button>
               </div>
               <nav className="flex flex-col gap-6">
-                {NAV_LINKS.map(link => (
-                  <Link
-                    key={link.path}
-                    to={link.path}
-                    onClick={() => setIsOpen(false)}
-                    className={`font-serif text-xl sm:text-2xl font-normal no-underline pb-5 border-b`}
-                    style={{ 
-                      color: p0,
-                      borderColor: `${p0}20`
-                    }}
-                  >
-                    <span className={location.pathname === link.path ? 'opacity-60' : ''}>
-                      {link.name}
-                    </span>
-                  </Link>
-                ))}
+                {NAV_LINKS.map(link => {
+                  const targetSlug = link.slug || link.path.split('/').pop();
+                  const isLinkActive = isSinglePage ? activeSectionSlug === targetSlug : location.pathname === link.path;
+                  return (
+                    <Link
+                      key={link.path}
+                      to={isSinglePage ? `#page-${targetSlug}` : link.path}
+                      onClick={(e) => {
+                        if (isSinglePage) {
+                          e.preventDefault();
+                          scrollToSectionSlug(targetSlug);
+                        }
+                        setIsOpen(false);
+                      }}
+                      className={`font-serif text-xl sm:text-2xl font-normal no-underline pb-5 border-b`}
+                      style={{ 
+                        color: p0,
+                        borderColor: `${p0}20`
+                      }}
+                    >
+                      <span className={isLinkActive ? 'opacity-60' : ''}>
+                        {link.name}
+                      </span>
+                    </Link>
+                  );
+                })}
               </nav>
             </motion.div>
           </motion.div>
@@ -844,8 +934,59 @@ function CustomLayout() {
   const basePath = isFeaturedRoute ? `/site/featured/${weddingId}` : `/site/${weddingId}`;
 
   const NAV_LINKS = (settings.customPages || [])
-    .filter((p: any) => p.enabled !== false && p.showInNav !== false)
-    .map((p: any) => ({ name: p.title, path: `${basePath}/${p.slug}` }));
+    .filter((p: any) => p.enabled !== false && !p.deletedAt && p.showInNav !== false)
+    .map((p: any) => ({ name: p.title, path: `${basePath}/${p.slug}`, slug: p.slug }));
+
+  const DOT_NAV_ITEMS = React.useMemo(() => {
+    const enabledPages = (settings.customPages || []).filter(
+      (p: any) => p.enabled !== false && !p.deletedAt
+    );
+    const homePageObj = enabledPages.find((p: any) => p.isHome) || enabledPages[0];
+
+    if (settings.singlePageMode) {
+      const ordered = homePageObj
+        ? [homePageObj, ...enabledPages.filter((p: any) => p !== homePageObj)]
+        : enabledPages;
+      return ordered.map((p: any) => ({
+        id: `page-${p.slug}`,
+        label: p.title || p.slug || 'Section',
+      }));
+    }
+
+    const pathParts = location.pathname.split('/').filter(Boolean);
+    const lastSlugPart = pathParts[pathParts.length - 1] || '';
+    const activePage =
+      enabledPages.find((p: any) => p.slug === lastSlugPart) ||
+      homePageObj;
+
+    if (!activePage) return [];
+
+    const stripTags = (val: unknown) =>
+      String(val ?? '').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim();
+
+    const enabledSections = (activePage.customSections || []).filter(
+      (sec: any) => sec.enabled !== false
+    );
+
+    return enabledSections.map((sec: any, idx: number) => {
+      const headingBlock = (Array.isArray(sec.blocks) ? sec.blocks : []).find(
+        (b: any) => b.type === 'heading' && stripTags(b.text).length > 0
+      );
+      const titledBlock = (Array.isArray(sec.blocks) ? sec.blocks : []).find(
+        (b: any) => typeof b.title === 'string' && stripTags(b.title).length > 0
+      );
+      const label =
+        stripTags(sec.title) ||
+        stripTags(headingBlock?.text) ||
+        stripTags(titledBlock?.title) ||
+        (idx === 0 && activePage.title ? activePage.title : `Section ${idx + 1}`);
+
+      return {
+        id: sec.id || `sec-${idx}`,
+        label,
+      };
+    });
+  }, [settings.customPages, settings.singlePageMode, location.pathname]);
 
   const homeSlug = (() => {
     const hp =
@@ -898,6 +1039,7 @@ function CustomLayout() {
       </div>
       {!isSpecialPage && <BackToTop />}
       {!isSpecialPage && <FloatingRSVP />}
+      {!isSpecialPage && <SinglePageDotNav settings={settings} items={DOT_NAV_ITEMS} />}
 
       {isPreview && (
         <div ref={customizerRef} className="fixed bottom-32 md:bottom-24 right-6 z-[9999] font-sans flex flex-col items-end gap-3">

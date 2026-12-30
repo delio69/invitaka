@@ -65,12 +65,36 @@ export function FloatingRSVP() {
       : settings?.floatingRsvpEnabled !== false) &&
     (!isPastDeadline || isDemo);
 
+  const isSinglePage = Boolean(settings?.singlePageMode);
+
   useEffect(() => {
+    const isWeddingSite = location.pathname.includes('/site/');
+    if (!isWeddingSite) {
+      setIsVisible(false);
+      return;
+    }
+
+    if (isSinglePage) {
+      const updateSinglePageVisibility = () => {
+        const pastHero = window.scrollY > window.innerHeight * 0.55;
+        const rsvpEl = document.getElementById(`page-${rsvpSlug}`);
+        const isViewingRsvp = rsvpEl
+          ? (() => {
+              const rect = rsvpEl.getBoundingClientRect();
+              return rect.top < window.innerHeight * 0.7 && rect.bottom > 120;
+            })()
+          : false;
+        setIsVisible(pastHero && !isViewingRsvp);
+      };
+      updateSinglePageVisibility();
+      window.addEventListener('scroll', updateSinglePageVisibility, { passive: true });
+      return () => window.removeEventListener('scroll', updateSinglePageVisibility);
+    }
+
     const pathParts = location.pathname.split('/').filter(Boolean);
     const lastPart = pathParts[pathParts.length - 1] || '';
     
     // Always hide Floating RSVP when actually on the RSVP page itself
-    const isWeddingSite = location.pathname.includes('/site/');
     const isRsvpPage = lastPart === rsvpSlug;
 
     // Check if current page is tagged as Home or acts as the landing home view
@@ -86,17 +110,24 @@ export function FloatingRSVP() {
       }
     }
 
-    if (isWeddingSite && !isRsvpPage && !isCurrentPageHome) {
+    if (!isRsvpPage && !isCurrentPageHome) {
       setIsVisible(true);
     } else {
       setIsVisible(false);
     }
-  }, [location.pathname, rsvpSlug, pages, weddingId, settings?.slug]);
+  }, [location.pathname, rsvpSlug, pages, weddingId, settings?.slug, isSinglePage]);
 
   if (loading || !isVisible || !isFloatingEnabled) return null;
 
   const handleClick = () => {
     if (isDemo) {
+      if (isSinglePage) {
+        const el = document.getElementById(`page-${rsvpSlug}`);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          return;
+        }
+      }
       const base = location.pathname.includes('/site/featured/')
         ? `/site/featured/${weddingId}`
         : `/site/${weddingId}`;
@@ -118,6 +149,11 @@ export function FloatingRSVP() {
         finalLink = `https://${finalLink}`;
       }
       window.open(finalLink, '_blank');
+    } else if (isSinglePage) {
+      const el = document.getElementById(`page-${rsvpSlug}`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
     } else {
       // ✅ Dynamic route matching whichever page houses the RSVP Registry block
       navigate(`/site/${weddingId}/${rsvpSlug}`, { state: { openTab: true } });

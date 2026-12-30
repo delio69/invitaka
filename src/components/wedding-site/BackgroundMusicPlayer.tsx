@@ -184,7 +184,7 @@ export function BackgroundMusicPlayer() {
     !loading &&
     isWeddingSite &&
     !isSpecialRoute &&
-    !isHomePage &&
+    (!isHomePage || Boolean(settings?.singlePageMode)) &&
     Boolean(settings?.backgroundMusicEnabled) &&
     Boolean(source);
 

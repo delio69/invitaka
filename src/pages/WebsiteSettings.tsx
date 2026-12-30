@@ -4082,7 +4082,21 @@ const setCustomPages = React.useCallback((updater: (prev: any[]) => any[]) => {
                 }}
                 className={`w-full px-5 py-3.5 text-left text-[11px] font-bold uppercase tracking-[0.2em] rounded-sm transition-all border border-transparent flex items-center justify-between group cursor-pointer ${activeTab === 'settings' && activeSettingsTab.startsWith('page::') ? 'bg-[#C55221] text-white shadow-md shadow-[#C55221]/20' : 'text-[#1A1715] hover:bg-[#EFECE5] hover:text-[#C55221]'}`}
               >
-                <span>Main Navigation</span>
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="truncate">Main Navigation</span>
+                  {settings.singlePageMode && (
+                    <span
+                      title="Single-Page Mode Active"
+                      className={`px-1.5 py-0.5 rounded-[2px] font-mono text-[8px] tracking-wider uppercase shrink-0 ${
+                        activeTab === 'settings' && activeSettingsTab.startsWith('page::')
+                          ? 'bg-white/20 text-white'
+                          : 'bg-[#C55221]/10 text-[#C55221]'
+                      }`}
+                    >
+                      1-Page
+                    </span>
+                  )}
+                </div>
                 <div className="flex items-center gap-1">
                   <div
                     onClick={(e) => {
@@ -5550,11 +5564,94 @@ const setCustomPages = React.useCallback((updater: (prev: any[]) => any[]) => {
                             <h3 className="font-serif text-lg font-bold text-[#1A1715]">Navigation Menu</h3>
                           </div>
                           <p className="text-[#524C44] text-xs leading-relaxed">
-                            Choose how your desktop header arranges your name and menu links while guests scroll.
+                            Choose between multi-page routes or a single scrollable page, and configure how your header links appear.
                           </p>
                         </div>
 
                         <div className="lg:col-span-8 bg-[#FFFEFB] p-6 border border-[#D6D0C4] rounded-sm space-y-6">
+                          <div className="space-y-3 pb-6 border-b border-[#EFECE5]">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <label className="font-mono text-[10px] uppercase tracking-widest text-[#524C44] font-bold block">
+                                Website Layout Mode
+                              </label>
+                              <span className="font-mono text-[10px] uppercase tracking-wider text-[#524C44]/80">
+                                {settings.singlePageMode ? 'Single Scrollable Page' : 'Separate Pages'}
+                              </span>
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                              {[
+                                {
+                                  value: false,
+                                  label: 'Multi-Page Website',
+                                  desc: 'Each menu link opens its own dedicated page URL.',
+                                },
+                                {
+                                  value: true,
+                                  label: 'Single-Page Website',
+                                  desc: 'All published pages stack on one page with smooth scrolling.',
+                                },
+                              ].map((opt) => {
+                                const active = Boolean(settings.singlePageMode) === opt.value;
+                                return (
+                                  <button
+                                    key={String(opt.value)}
+                                    type="button"
+                                    onClick={() => setSettings((p: any) => ({ ...p, singlePageMode: opt.value }))}
+                                    className={`p-3.5 rounded-sm border text-left transition-all cursor-pointer flex items-start gap-3 ${
+                                      active
+                                        ? 'border-[#C55221] bg-[#C55221]/5 text-[#1A1715]'
+                                        : 'border-[#D6D0C4] bg-[#F8F6F1]/60 text-[#524C44] hover:border-[#1A1715]/40'
+                                    }`}
+                                  >
+                                    {/* Mini wireframe */}
+                                    <div className={`w-11 h-11 rounded-sm border p-1.5 flex flex-col justify-between shrink-0 bg-[#FFFEFB] ${
+                                      active ? 'border-[#C55221]/50' : 'border-[#D6D0C4]'
+                                    }`}>
+                                      <div className="flex items-center gap-0.5">
+                                        <span className={`h-1 w-2.5 rounded-[1px] ${active ? 'bg-[#C55221]' : 'bg-[#1A1715]'}`} />
+                                        <span className="h-1 w-1.5 bg-[#D6D0C4] rounded-[1px]" />
+                                        <span className="h-1 w-1.5 bg-[#D6D0C4] rounded-[1px]" />
+                                      </div>
+                                      {opt.value ? (
+                                        <div className="space-y-1">
+                                          <span className={`block h-1.5 w-full rounded-[1px] ${active ? 'bg-[#C55221]/70' : 'bg-[#D6D0C4]'}`} />
+                                          <span className={`block h-1.5 w-full rounded-[1px] ${active ? 'bg-[#C55221]/40' : 'bg-[#EFECE5]'}`} />
+                                          <span className={`block h-1.5 w-full rounded-[1px] ${active ? 'bg-[#C55221]/25' : 'bg-[#D6D0C4]/70'}`} />
+                                        </div>
+                                      ) : (
+                                        <div className="grid grid-cols-2 gap-1">
+                                          <span className={`block h-5 rounded-[1px] ${active ? 'bg-[#C55221]/70' : 'bg-[#D6D0C4]'}`} />
+                                          <span className={`block h-5 rounded-[1px] border ${active ? 'border-[#C55221]/40 bg-[#C55221]/10' : 'border-[#D6D0C4] bg-[#F8F6F1]'}`} />
+                                        </div>
+                                      )}
+                                    </div>
+                                    <div className="min-w-0">
+                                      <div className={`font-mono text-[10px] uppercase tracking-widest font-bold ${active ? 'text-[#C55221]' : 'text-[#1A1715]'}`}>
+                                        {opt.label}
+                                      </div>
+                                      <p className="text-[11px] text-[#524C44] mt-1 leading-snug">
+                                        {opt.desc}
+                                      </p>
+                                    </div>
+                                  </button>
+                                );
+                              })}
+                            </div>
+
+                            <div className="pt-4 mt-2 border-t border-[#EFECE5] flex items-center justify-between gap-4">
+                              <div>
+                                <label className="text-xs font-bold text-[#1A1715] block">Right-Side Dot Navigation</label>
+                                <p className="text-xs text-[#524C44] mt-0.5">
+                                  Show vertical dots on the right edge to jump between content sections on each page (Multi-Page) or between pages (Single-Page).
+                                </p>
+                              </div>
+                              <SectionToggle
+                                enabled={settings.singlePageDotNav !== false}
+                                onToggle={() => setSettings((p: any) => ({ ...p, singlePageDotNav: !(p.singlePageDotNav !== false) }))}
+                              />
+                            </div>
+                          </div>
+
                           <div className="space-y-3">
                             <label className="font-mono text-[10px] uppercase tracking-widest text-[#524C44] font-bold block">
                               NavBar Menu Position (Desktop)
@@ -6607,6 +6704,33 @@ const setCustomPages = React.useCallback((updater: (prev: any[]) => any[]) => {
 
                   return (
                     <div className="space-y-6">
+                      {/* Layout Mode Quick Bar */}
+                      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-sm border border-[#D6D0C4] bg-[#FFFEFB]">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono text-[10px] uppercase tracking-widest font-bold text-[#1A1715]">
+                              Single-Page Website Mode
+                            </span>
+                            <span className={`px-1.5 py-0.5 rounded-sm font-mono text-[9px] uppercase tracking-wider font-bold ${
+                              settings.singlePageMode
+                                ? 'bg-[#C55221]/10 text-[#C55221]'
+                                : 'bg-[#EFECE5] text-[#524C44]'
+                            }`}>
+                              {settings.singlePageMode ? 'On' : 'Off'}
+                            </span>
+                          </div>
+                          <p className="text-xs text-[#524C44] mt-0.5">
+                            {settings.singlePageMode
+                              ? 'Published pages stack vertically from top to bottom in your Main Navigation order with smooth anchor links.'
+                              : 'Pages open separately. Turn this on anytime to combine all published pages into one scrollable website.'}
+                          </p>
+                        </div>
+                        <SectionToggle
+                          enabled={Boolean(settings.singlePageMode)}
+                          onToggle={() => setSettings((p: any) => ({ ...p, singlePageMode: !p.singlePageMode }))}
+                        />
+                      </div>
+
                       {/* Page Header Card */}
                       <div className="bg-[#F8F6F1] border border-[#D6D0C4] rounded-sm p-5 md:p-6 space-y-5">
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">

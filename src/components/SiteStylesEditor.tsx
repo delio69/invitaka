@@ -26,10 +26,13 @@ const ALL_FONT_OPTIONS = Array.from(
     'Fraunces',
     'Cinzel',
     'Lora',
+    'Source Serif 4',
   ])
 ).sort();
 
 const GOOGLE_FONT_SKIP = new Set(['Brandon Grotesque', 'Inter']);
+const SANS_FONTS = new Set(['Brandon Grotesque', 'Inter', 'Plus Jakarta Sans', 'DM Sans', 'Source Sans 3', 'Montserrat', 'Space Grotesk']);
+const fontFallback = (font: string) => (SANS_FONTS.has(font) ? 'sans-serif' : 'serif');
 
 function usePreviewGoogleFonts() {
   useEffect(() => {
@@ -52,6 +55,8 @@ function usePreviewGoogleFonts() {
 
 const FONT_MOODS: Record<string, string> = {
   'Brandon Grotesque': 'Clean geometric',
+  'Pacific Classic': 'Geom. sans + classic serif',
+  'Pacific Editorial': 'Geom. sans + editorial serif',
   Default: 'Modern neutral',
   'Classic Serif': 'High-contrast serif',
   'PT Serif': 'Classic book serif',
@@ -322,13 +327,13 @@ export function SiteStylesEditor({
                         <div className="space-y-1.5">
                           <span
                             className="text-2xl leading-tight block text-[#1A1715] truncate"
-                            style={{ fontFamily: `"${f.heading}", serif`, fontWeight: previewWeight }}
+                            style={{ fontFamily: `"${f.heading}", ${fontFallback(f.heading)}`, fontWeight: previewWeight }}
                           >
                             {coupleDisplay}
                           </span>
                           <p
                             className="text-xs text-[#524C44] leading-relaxed line-clamp-2"
-                            style={{ fontFamily: `"${f.body}", sans-serif` }}
+                            style={{ fontFamily: `"${f.body}", ${fontFallback(f.body)}` }}
                           >
                             Together with their families, invite you to celebrate their wedding day.
                           </p>
@@ -703,14 +708,14 @@ export function SiteStylesEditor({
               >
                 <span
                   className="text-[10px] tracking-[0.18em] uppercase block opacity-85"
-                  style={{ fontFamily: `"${bodyFont}", sans-serif` }}
+                  style={{ fontFamily: `"${bodyFont}", ${fontFallback(bodyFont)}` }}
                 >
                   {weddingDateDisplay}
                 </span>
                 <h4
                   className="leading-tight"
                   style={{
-                    fontFamily: `"${headingFont}", serif`,
+                    fontFamily: `"${headingFont}", ${fontFallback(headingFont)}`,
                     fontWeight: previewWeight,
                     textTransform: headingCase === 'uppercase' ? 'uppercase' : 'none',
                     letterSpacing: headingCase === 'uppercase' ? '0.08em' : '-0.01em',
@@ -730,7 +735,7 @@ export function SiteStylesEditor({
               <p
                 className="leading-relaxed max-w-[34ch] mx-auto"
                 style={{
-                  fontFamily: `"${bodyFont}", sans-serif`,
+                  fontFamily: `"${bodyFont}", ${fontFallback(bodyFont)}`,
                   fontSize: `${0.75 * previewScale}rem`,
                   color: palette[3],
                 }}
