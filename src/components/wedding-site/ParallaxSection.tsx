@@ -42,7 +42,11 @@ export function ParallaxSection({
   useEffect(() => {
     const img = new Image();
     img.src = image;
-    img.onload = () => setIsLoaded(true);
+    if (img.complete) {
+      setIsLoaded(true);
+    } else {
+      img.onload = () => setIsLoaded(true);
+    }
   }, [image]);
 
   const heightMap = {
@@ -59,7 +63,7 @@ export function ParallaxSection({
   return (
     <section
       ref={sectionRef}
-      className={`relative w-full text-white bg-[var(--bg-color)] ${!isLoaded ? 'animate-pulse' : ''}`}
+      className={`relative w-full text-white bg-[var(--bg-color)] touch-pan-y ${!isLoaded ? 'animate-pulse' : ''}`}
       style={{ height: sectionHeight, opacity: isLoaded ? 1 : 0.5 }}
     >
       {/* ── UNIFIED PARALLAX ──────────────────────────────────────────
@@ -104,6 +108,8 @@ export function ParallaxSection({
               backgroundPosition: 'center center',
               backgroundRepeat: 'no-repeat',
               pointerEvents: 'none',
+              transform: 'translate3d(0, 0, 0)',
+              backfaceVisibility: 'hidden',
             }}
           />
         </div>
@@ -132,8 +138,8 @@ export function ParallaxSection({
                 <motion.h1
                   initial={{ opacity: 0, y: 20 }}
                   whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true, amount: 0.2 }}
                   transition={{ duration: 0.8 }}
-                  style={{ transformStyle: 'preserve-3d' }}
                   className={`h1 font-serif font-bold text-3xl sm:text-4xl md:text-6xl lg:text-7xl !text-white tracking-[0.15em] leading-[1.1] mb-4 w-full max-w-4xl normal-case capitalize ${
                     titleAlignment === 'left'  ? 'text-left'  :
                     titleAlignment === 'right' ? 'text-right' :
@@ -158,6 +164,7 @@ export function ParallaxSection({
                 <motion.div
                   initial={{ opacity: 0 }}
                   whileInView={{ opacity: 1 }}
+                  viewport={{ once: true, amount: 0.2 }}
                   transition={{ delay: 0.3 }}
                   className={`!text-white text-xl md:text-2xl font-normal leading-relaxed max-w-4xl mb-8 prose-custom w-full ${
                     alignment === 'left'    ? 'text-left'    :

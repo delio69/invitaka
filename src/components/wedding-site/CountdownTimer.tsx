@@ -28,22 +28,7 @@ export function CountdownTimer({ targetDate }: { targetDate: number }) {
 
   // Determine which phase we are in based on current time
   if (now >= graceEndTime) {
-    // Phase 3: We're Married! (starting at 4:01 PM)
-    return (
-      <motion.div
-        initial={{ opacity: 0, y: 15 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.8, ease: 'easeOut' }}
-        className="w-full text-center py-8 select-none"
-      >
-        <h4 className="font-serif font-semibold text-3xl sm:text-4xl md:text-5xl text-slate-900 tracking-tight leading-snug mb-4">
-          💍 We're Married!
-        </h4>
-        <p className="font-sans text-sm sm:text-base md:text-lg text-slate-500 leading-relaxed max-w-xl mx-auto">
-          Thank you for being part of our love story and celebrating this unforgettable day with us. ❤️
-        </p>
-      </motion.div>
-    );
+    return null;
   }
 
   if (now >= weddingTime) {

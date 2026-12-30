@@ -6,24 +6,28 @@ export function BackToTop() {
   const [isVisible, setIsVisible] = useState(false);
 
   useEffect(() => {
+    let rafId = 0;
+
     const toggleVisibility = () => {
-      // Show when user scrolls down more than 300px
-      // Or if they reach near the end of the page (within 100px of bottom)
+      rafId = 0;
       const scrolled = window.scrollY;
       const windowHeight = window.innerHeight;
       const fullHeight = document.documentElement.scrollHeight;
-      
       const isNearBottom = scrolled + windowHeight > fullHeight - 100;
-      
-      if (scrolled > 300 || isNearBottom) {
-        setIsVisible(true);
-      } else {
-        setIsVisible(false);
-      }
+      const next = scrolled > 300 || isNearBottom;
+      setIsVisible((prev) => (prev === next ? prev : next));
     };
 
-    window.addEventListener('scroll', toggleVisibility);
-    return () => window.removeEventListener('scroll', toggleVisibility);
+    const scheduleToggle = () => {
+      if (rafId !== 0) return;
+      rafId = window.requestAnimationFrame(toggleVisibility);
+    };
+
+    window.addEventListener('scroll', scheduleToggle, { passive: true });
+    return () => {
+      if (rafId !== 0) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('scroll', scheduleToggle);
+    };
   }, []);
 
   const scrollToTop = () => {

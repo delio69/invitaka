@@ -75,7 +75,9 @@ export function FloatingRSVP() {
     }
 
     if (isSinglePage) {
+      let rafId = 0;
       const updateSinglePageVisibility = () => {
+        rafId = 0;
         const pastHero = window.scrollY > window.innerHeight * 0.55;
         const rsvpEl = document.getElementById(`page-${rsvpSlug}`);
         const isViewingRsvp = rsvpEl
@@ -84,11 +86,19 @@ export function FloatingRSVP() {
               return rect.top < window.innerHeight * 0.7 && rect.bottom > 120;
             })()
           : false;
-        setIsVisible(pastHero && !isViewingRsvp);
+        const next = pastHero && !isViewingRsvp;
+        setIsVisible((prev) => (prev === next ? prev : next));
+      };
+      const scheduleUpdate = () => {
+        if (rafId !== 0) return;
+        rafId = window.requestAnimationFrame(updateSinglePageVisibility);
       };
       updateSinglePageVisibility();
-      window.addEventListener('scroll', updateSinglePageVisibility, { passive: true });
-      return () => window.removeEventListener('scroll', updateSinglePageVisibility);
+      window.addEventListener('scroll', scheduleUpdate, { passive: true });
+      return () => {
+        if (rafId !== 0) window.cancelAnimationFrame(rafId);
+        window.removeEventListener('scroll', scheduleUpdate);
+      };
     }
 
     const pathParts = location.pathname.split('/').filter(Boolean);

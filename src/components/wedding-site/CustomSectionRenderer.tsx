@@ -727,6 +727,10 @@ export function CustomSectionRenderer({ customSec, openLightbox, isHome, isFirst
         const d = new Date(targetDate);
         weddingTime = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 15, 0, 0).getTime();
       }
+      const graceEndTime = weddingTime + (1 * 60 * 60 * 1000) + (1 * 60 * 1000);
+      if (Date.now() >= graceEndTime) {
+        return null;
+      }
       const isWeddingDone = Date.now() >= weddingTime;
 
       return (
@@ -1451,7 +1455,7 @@ export function CustomSectionRenderer({ customSec, openLightbox, isHome, isFirst
       data-section-theme={customSec.theme || 'white'}
       data-has-image={!!customSec.image}
       data-show-overlay={customSec.showOverlay ?? true}
-      className="bg-[var(--bg-color)] text-[var(--text-color)] transition-all duration-700 overflow-hidden relative"
+      className="bg-[var(--bg-color)] text-[var(--text-color)] transition-colors duration-700 overflow-x-clip relative"
     >
       {/* Optional hero parallax image */}
       {customSec.image && (

@@ -355,6 +355,16 @@ function GlobalStyles({ settings }: { settings: any }) {
         }
         ` : ''}
 
+        html, body {
+          overflow-x: clip;
+          touch-action: pan-y;
+          -webkit-overflow-scrolling: touch;
+        }
+
+        body {
+          transition: color 0.4s ease, background-color 0.4s ease;
+        }
+
         body,
         div, p, span, b, i, li, a,
         label, dt, dd,
@@ -365,7 +375,6 @@ function GlobalStyles({ settings }: { settings: any }) {
         [data-section-theme] div {
           font-family: var(--body-font) !important;
           color:       var(--text-color);
-          transition:  color 0.5s ease, background-color 0.5s ease;
         }
 
         button span, a span { color: inherit !important; }
@@ -586,20 +595,33 @@ function CustomNavigation({
 
   useEffect(() => {
     if (settings.navSticky === false) return;
+    let rafId = 0;
     const handleScroll = () => {
+      rafId = 0;
       const cur = window.scrollY;
-      setShowNav(cur <= prevScrollPos.current || cur <= 100);
-      setScrolled(cur > 20);
+      const nextShow = cur <= prevScrollPos.current || cur <= 100;
+      const nextScrolled = cur > 20;
+      setShowNav((prev) => (prev === nextShow ? prev : nextShow));
+      setScrolled((prev) => (prev === nextScrolled ? prev : nextScrolled));
       prevScrollPos.current = cur;
     };
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
+    const scheduleScroll = () => {
+      if (rafId !== 0) return;
+      rafId = window.requestAnimationFrame(handleScroll);
+    };
+    window.addEventListener('scroll', scheduleScroll, { passive: true });
+    return () => {
+      if (rafId !== 0) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('scroll', scheduleScroll);
+    };
   }, [settings.navSticky]);
 
   useEffect(() => {
     if (!isSinglePage) return;
+    let rafId = 0;
     const updateActiveSection = () => {
-      const sections = Array.from(document.querySelectorAll<HTMLElement>('[data-single-page-section]'));
+      rafId = 0;
+      const sections = document.querySelectorAll<HTMLElement>('[data-single-page-section]');
       if (sections.length === 0) return;
       const offset = 160;
       let current = sections[0].getAttribute('data-single-page-section') || '';
@@ -609,11 +631,20 @@ function CustomNavigation({
           current = sec.getAttribute('data-single-page-section') || current;
         }
       }
-      if (current) setActiveSectionSlug(current);
+      if (current) {
+        setActiveSectionSlug((prev) => (prev === current ? prev : current));
+      }
+    };
+    const scheduleUpdate = () => {
+      if (rafId !== 0) return;
+      rafId = window.requestAnimationFrame(updateActiveSection);
     };
     updateActiveSection();
-    window.addEventListener('scroll', updateActiveSection, { passive: true });
-    return () => window.removeEventListener('scroll', updateActiveSection);
+    window.addEventListener('scroll', scheduleUpdate, { passive: true });
+    return () => {
+      if (rafId !== 0) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('scroll', scheduleUpdate);
+    };
   }, [isSinglePage, NAV_LINKS.length]);
 
   const scrollToSectionSlug = (slug?: string) => {
@@ -770,7 +801,7 @@ function CustomNavigation({
     <>
       <nav
         className={`
-          ${settings.navSticky !== false ? 'fixed transition-all duration-500' : 'absolute'}
+          ${settings.navSticky !== false ? 'fixed transition-[transform,background-color,padding] duration-300' : 'absolute'}
           top-0 left-0 right-0 z-[9999] pt-4 md:pt-6
           ${scrolled ? 'bg-[var(--nav-bg)] !pt-0' : 'bg-transparent border-transparent'}
           ${showNav && !isOpen ? 'translate-y-0' : '-translate-y-full'}
@@ -1003,8 +1034,8 @@ function CustomLayout() {
     <div
       className={
         isSpecialPage
-          ? "min-h-screen bg-[#f8f9fa] text-slate-900 font-sans flex flex-col w-full relative"
-          : "min-h-screen bg-[var(--bg-color)] text-[var(--text-color)] font-sans flex flex-col w-full transition-colors duration-700 relative"
+          ? "min-h-screen bg-[#f8f9fa] text-slate-900 font-sans flex flex-col w-full overflow-x-clip relative"
+          : "min-h-screen bg-[var(--bg-color)] text-[var(--text-color)] font-sans flex flex-col w-full overflow-x-clip transition-colors duration-700 relative"
       }
     >
       {!isSpecialPage && <GlobalStyles settings={settings} />}

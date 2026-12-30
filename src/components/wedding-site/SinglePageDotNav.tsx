@@ -31,6 +31,11 @@ export function SinglePageDotNav({ settings, items }: SinglePageDotNavProps) {
 
   const [activeId, setActiveId] = useState<string>(items[0]?.id || '');
   const [isOverDark, setIsOverDark] = useState<boolean>(true);
+  const themeLuminanceCache = React.useRef<Map<string, boolean>>(new Map());
+
+  useEffect(() => {
+    themeLuminanceCache.current.clear();
+  }, [settings?.siteStyles?.palette]);
 
   useEffect(() => {
     if (items.length > 0 && !items.some((item) => item.id === activeId)) {
@@ -38,42 +43,52 @@ export function SinglePageDotNav({ settings, items }: SinglePageDotNavProps) {
     }
   }, [items, activeId]);
 
-  const updateContrast = useCallback(() => {
-    const midY = window.innerHeight / 2;
-    const probeX = Math.max(0, window.innerWidth - 32);
-    const stack = document.elementsFromPoint(probeX, midY);
-    let darkDetected: boolean | null = null;
+  const detectContrastForElement = useCallback((container: HTMLElement | null, midY: number) => {
+    if (!container) return;
 
-    for (const el of stack) {
-      if (el.closest('[data-single-page-dot-nav="true"]')) continue;
-
-      const sectionEl = el.closest('section');
-      if (sectionEl && sectionEl.classList.contains('text-white')) {
-        darkDetected = true;
-        break;
-      }
-
-      const themedEl = el.closest<HTMLElement>('[data-section-theme]');
-      if (themedEl) {
-        const lum = parseRgbLuminance(window.getComputedStyle(themedEl).backgroundColor);
-        if (lum !== null) {
-          darkDetected = lum < 0.52;
-          break;
-        }
+    const parallaxSections = container.querySelectorAll<HTMLElement>('section.text-white');
+    for (const sec of parallaxSections) {
+      const rect = sec.getBoundingClientRect();
+      if (rect.top <= midY && rect.bottom >= midY) {
+        setIsOverDark((prev) => (prev === true ? prev : true));
+        return;
       }
     }
 
-    if (darkDetected !== null) {
-      setIsOverDark(darkDetected);
+    const themedEls = container.matches('[data-section-theme]')
+      ? [container]
+      : Array.from(container.querySelectorAll<HTMLElement>('[data-section-theme]'));
+
+    for (const themedEl of themedEls) {
+      const rect = themedEl.getBoundingClientRect();
+      if (rect.top <= midY && rect.bottom >= midY) {
+        const themeKey = themedEl.getAttribute('data-section-theme') || 'default';
+        const cached = themeLuminanceCache.current.get(themeKey);
+        if (cached !== undefined) {
+          setIsOverDark((prev) => (prev === cached ? prev : cached));
+          return;
+        }
+        const lum = parseRgbLuminance(window.getComputedStyle(themedEl).backgroundColor);
+        if (lum !== null) {
+          const isDark = lum < 0.52;
+          themeLuminanceCache.current.set(themeKey, isDark);
+          setIsOverDark((prev) => (prev === isDark ? prev : isDark));
+          return;
+        }
+      }
     }
   }, []);
 
   useEffect(() => {
     if (!isEnabled) return;
 
-    const handleScrollOrResize = () => {
+    let rafId = 0;
+
+    const measure = () => {
+      rafId = 0;
       const midY = window.innerHeight / 2;
       let current = items[0]?.id || '';
+      let currentEl: HTMLElement | null = current ? document.getElementById(current) : null;
 
       for (const item of items) {
         const el = document.getElementById(item.id);
@@ -81,23 +96,32 @@ export function SinglePageDotNav({ settings, items }: SinglePageDotNavProps) {
         const rect = el.getBoundingClientRect();
         if (rect.top <= midY) {
           current = item.id;
+          currentEl = el;
         }
       }
 
-      if (current) setActiveId(current);
-      updateContrast();
+      if (current) {
+        setActiveId((prev) => (prev === current ? prev : current));
+      }
+      detectContrastForElement(currentEl, midY);
     };
 
-    handleScrollOrResize();
-    const timer = window.setTimeout(handleScrollOrResize, 80);
-    window.addEventListener('scroll', handleScrollOrResize, { passive: true });
-    window.addEventListener('resize', handleScrollOrResize, { passive: true });
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener('scroll', handleScrollOrResize);
-      window.removeEventListener('resize', handleScrollOrResize);
+    const scheduleMeasure = () => {
+      if (rafId !== 0) return;
+      rafId = window.requestAnimationFrame(measure);
     };
-  }, [isEnabled, items, location.pathname, updateContrast]);
+
+    measure();
+    const timer = window.setTimeout(measure, 120);
+    window.addEventListener('scroll', scheduleMeasure, { passive: true });
+    window.addEventListener('resize', scheduleMeasure, { passive: true });
+    return () => {
+      if (rafId !== 0) window.cancelAnimationFrame(rafId);
+      window.clearTimeout(timer);
+      window.removeEventListener('scroll', scheduleMeasure);
+      window.removeEventListener('resize', scheduleMeasure);
+    };
+  }, [isEnabled, items, location.pathname, detectContrastForElement]);
 
   if (!isEnabled) return null;
 
@@ -113,7 +137,7 @@ export function SinglePageDotNav({ settings, items }: SinglePageDotNavProps) {
     <nav
       aria-label="Section navigation"
       data-single-page-dot-nav="true"
-      className="fixed right-5 lg:right-8 top-1/2 -translate-y-1/2 z-[9998] hidden md:flex flex-col items-end gap-2.5 select-none"
+      className="fixed right-3 sm:right-5 lg:right-8 top-1/2 -translate-y-1/2 z-[9998] flex flex-col items-end gap-2 sm:gap-2.5 select-none"
     >
       {items.map((item) => {
         const isActive = activeId === item.id;
@@ -125,13 +149,13 @@ export function SinglePageDotNav({ settings, items }: SinglePageDotNavProps) {
             aria-label={`Scroll to ${item.label}`}
             aria-current={isActive ? 'true' : undefined}
             style={{ color: isOverDark ? '#FFFFFF' : '#1A1715' }}
-            className="group relative flex items-center justify-end gap-3.5 py-1 pl-4 pr-0.5 bg-transparent border-none cursor-pointer focus:outline-none"
+            className="group relative flex items-center justify-end gap-2.5 sm:gap-3.5 py-1.5 sm:py-1 pl-3 sm:pl-4 pr-0.5 bg-transparent border-none cursor-pointer touch-manipulation focus:outline-none"
           >
             <span
               style={{
                 textShadow: isOverDark ? '0 1px 4px rgba(0,0,0,0.45)' : 'none',
               }}
-              className="font-sans text-[11px] font-semibold uppercase tracking-[0.22em] whitespace-nowrap transition-all duration-200 pointer-events-none opacity-0 translate-x-1.5 group-hover:opacity-100 group-hover:translate-x-0 group-focus-visible:opacity-100 group-focus-visible:translate-x-0"
+              className="font-sans text-[11px] font-semibold uppercase tracking-[0.22em] whitespace-nowrap transition-[opacity,transform] duration-200 pointer-events-none opacity-0 translate-x-1.5 group-hover:opacity-100 group-hover:translate-x-0 group-focus-visible:opacity-100 group-focus-visible:translate-x-0"
             >
               {item.label}
             </span>
@@ -143,7 +167,7 @@ export function SinglePageDotNav({ settings, items }: SinglePageDotNavProps) {
                     borderColor: isOverDark ? '#FFFFFF' : '#1A1715',
                     boxShadow: isOverDark ? '0 1px 4px rgba(0,0,0,0.4)' : 'none',
                   }}
-                  className="w-2.5 h-2.5 rounded-full border-[2px] bg-transparent transition-all duration-200 scale-105"
+                  className="w-2.5 h-2.5 rounded-full border-[2px] bg-transparent transition-transform duration-200 scale-105"
                 />
               ) : (
                 <span
@@ -151,7 +175,7 @@ export function SinglePageDotNav({ settings, items }: SinglePageDotNavProps) {
                     backgroundColor: isOverDark ? '#FFFFFF' : '#1A1715',
                     boxShadow: isOverDark ? '0 1px 4px rgba(0,0,0,0.35)' : 'none',
                   }}
-                  className="w-2 h-2 rounded-full opacity-85 group-hover:opacity-100 group-hover:scale-125 transition-all duration-200"
+                  className="w-2 h-2 rounded-full opacity-85 group-hover:opacity-100 group-hover:scale-125 transition-[opacity,transform] duration-200"
                 />
               )}
             </span>
